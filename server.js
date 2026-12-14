@@ -510,4 +510,4 @@ app.post('/api/warehouse/clear-sku-tags', (req, res) => {
   res.json({ success: true, po: db.pos[poKey] });
 });
 
-app.listen(3003, () => console.log('PO Tracker Server running on port 3003'));
+app.listen(3000, '0.0.0.0', () => console.log('PO Tracker Server running on port 3000'));
