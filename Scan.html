@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Vietnam Factory RFID Check</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #F8F9FA;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .card-blue {
+      background-color: #F0F7FF;
+      border: 2px solid #3B82F6;
+    }
+
+    .card-green {
+      background-color: #F0FDF4;
+      border: 2px solid #22C55E;
+    }
+
+    .card-red {
+      background-color: #FEF2F2;
+      border: 2px solid #EF4444;
+    }
+
+    /* VERTICAL ROLLING / SHUFFLING ANIMATION (滚动) */
+    @keyframes verticalRollOutIn {
+      0% { transform: translateY(0); opacity: 1; }
+      45% { transform: translateY(-110%); opacity: 0; }
+      50% { transform: translateY(110%); opacity: 0; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+
+    /* POP-UP FROM BOTTOM FOR SCANNED TAGS */
+    @keyframes tagPopFromBottom {
+      0% { opacity: 0; transform: translateY(35px) scale(0.95); }
+      70% { transform: translateY(-2px) scale(1.01); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes rollText {
+      0% { transform: translateY(0); opacity: 1; }
+      40% { transform: translateY(-100%); opacity: 0; }
+      41% { transform: translateY(100%); opacity: 0; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.98); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes popBounce {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes errorShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-4px); }
+      40%, 80% { transform: translateX(4px); }
+    }
+
+    .animate-roll-shuffle { animation: verticalRollOutIn 0.28s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+    .animate-tag-pop { animation: tagPopFromBottom 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    .animate-roll { animation: rollText 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .animate-fade-in { animation: fadeIn 0.18s ease-out forwards; }
+    .animate-pop { animation: popBounce 0.22s ease-out; }
+    .animate-shake { animation: errorShake 0.35s ease-in-out; }
+
+    .custom-scroll::-webkit-scrollbar { width: 4px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  </style>
+</head>
+
+<body class="text-gray-900 select-none h-screen overflow-hidden flex flex-col">
+
+  <!-- DEDICATED HARDWARE RFID INPUT LISTENER -->
+  <input type="text" id="rfid-listener" inputmode="none" autocomplete="off" class="opacity-0 fixed top-0 left-0 w-1 h-1" />
+
+  <!-- SCREEN 1: PO LIST (VIETNAM FACTORY) -->
+  <div id="screen-po-list" class="flex-1 flex flex-col h-full max-w-md w-full mx-auto p-5 overflow-hidden animate-fade-in">
+    <h1 class="text-3xl font-extrabold text-gray-700 tracking-tight flex-shrink-0 mb-4">Vietnam Factory</h1>
+    <div id="po-list-container" class="flex-1 overflow-y-auto custom-scroll divide-y divide-gray-200 bg-white rounded-xl shadow-sm border border-gray-100"></div>
+  </div>
+
+  <!-- MAIN PO WORKSPACE -->
+  <div id="screen-po-workspace" class="flex-1 flex flex-col h-full max-w-md w-full mx-auto p-5 overflow-hidden hidden">
+    
+    <!-- FIXED TOP HEADER BLOCK -->
+    <div class="flex-shrink-0 space-y-3 pb-2 border-b border-gray-100">
+      
+      <!-- HEADER TITLE ROW -->
+      <div class="flex items-start gap-3">
+        <button id="header-back-btn" onclick="handleHeaderBack()" class="p-1 -ml-1 text-gray-700 hover:bg-gray-100 rounded-lg active:scale-90 transition-all mt-0.5">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div>
+          <div id="workspace-po-subhead" class="text-sm font-semibold text-gray-400 leading-none mb-1 hidden">PO1568</div>
+          <h1 id="workspace-title" class="text-2xl font-bold text-gray-700 tracking-tight leading-tight">PO1568</h1>
+        </div>
+      </div>
+
+      <!-- STATIONARY CARD FRAMES WITH ROLLING INNER TEXT -->
+      <div class="grid grid-cols-2 gap-3">
+        <div id="card-blue-box" class="card-blue p-4 rounded-2xl text-center overflow-hidden">
+          <div id="blue-card-inner" class="w-full">
+            <div id="blue-card-label" class="text-xs text-gray-500 font-medium">Item Total</div>
+            <div class="h-9 overflow-hidden relative mt-1">
+              <div id="blue-card-num" class="text-3xl font-extrabold text-blue-600">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="card-green-box" class="card-green p-4 rounded-2xl text-center overflow-hidden transition-all">
+          <div id="green-card-inner" class="w-full">
+            <div id="green-card-label" class="text-xs text-gray-500 font-medium">SKU number</div>
+            <div class="h-9 overflow-hidden relative mt-1">
+              <div id="green-card-num" class="text-3xl font-extrabold text-emerald-600">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- VIEW 1: SCROLLABLE SKU LIST (PO SUMMARY) -->
+    <div id="view-sku-summary" class="flex-1 flex flex-col min-h-0 pt-2 overflow-hidden">
+      <div class="flex justify-between text-xs font-bold text-gray-500 px-1 pb-2 flex-shrink-0">
+        <span class="w-7/12">SKU & Description</span>
+        <span class="w-2/12 text-center">Qty</span>
+        <span class="w-3/12 text-right">Count</span>
+      </div>
+      <div id="sku-summary-rows" class="flex-1 overflow-y-auto custom-scroll pr-0.5 divide-y divide-gray-100 bg-white rounded-xl shadow-sm border border-gray-100"></div>
+    </div>
+
+    <!-- VIEW 2: SCROLLABLE RFID TAG LIST -->
+    <div id="view-sku-tags" class="flex-1 flex flex-col min-h-0 pt-3 pb-20 overflow-hidden hidden">
+      <div id="scanned-tags-list" class="flex-1 overflow-y-auto custom-scroll pr-0.5 divide-y divide-gray-100 bg-white rounded-xl shadow-sm border border-gray-100"></div>
+
+      <!-- STICKY BOTTOM BUTTON BAR -->
+      <div class="fixed bottom-0 left-0 right-0 p-4 bg-white/95 backdrop-blur-md border-t border-gray-200 z-20 flex gap-3 shadow-lg">
+        <div class="max-w-md w-full mx-auto flex gap-3">
+          <button onclick="handleHeaderBack()" class="w-1/2 py-3 bg-blue-50 text-blue-600 font-bold rounded-2xl text-sm hover:bg-blue-100 active:scale-95 transition-all shadow-sm">Add label to sku</button>
+          <button onclick="clearCurrentSkuTags()" class="w-1/2 py-3 bg-red-50 text-red-600 font-bold rounded-2xl text-sm hover:bg-red-100 active:scale-95 transition-all shadow-sm">Clear Count</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let posData = {};
+    let activePOKey = "";
+    let activeSkuKey = "";
+    let activeSkuQty = 0;
+    let currentMode = "po";
+    let currentScreen = "list";
+    const appMode = "factory";
+
+    const FACTORY_CACHE_KEY = 'factory_scan_pos_cache_v1';
+    const FACTORY_UI_KEY = 'factory_scan_ui_state_v1';
+    const FACTORY_QUEUE_KEY = 'factory_scan_queue_v1';
+    let factoryScanQueue = [];
+    let factoryWorkerRunning = false;
+    let factorySavesInFlight = 0;
+
+    function loadFactoryLocal() {
+      try {
+        const cached = localStorage.getItem(FACTORY_CACHE_KEY);
+        if (cached) posData = JSON.parse(cached) || {};
+        factoryScanQueue = JSON.parse(localStorage.getItem(FACTORY_QUEUE_KEY) || '[]') || [];
+        const ui = JSON.parse(localStorage.getItem(FACTORY_UI_KEY) || 'null');
+        if (ui) {
+          currentScreen = ui.currentScreen || 'list';
+          activePOKey = ui.activePOKey || '';
+          activeSkuKey = ui.activeSkuKey || '';
+          activeSkuQty = ui.activeSkuQty || 0;
+          currentMode = ui.currentMode || 'po';
+        }
+      } catch (e) { }
+    }
+
+    function saveFactoryCache() {
+      try {
+        localStorage.setItem(FACTORY_CACHE_KEY, JSON.stringify(posData));
+      } catch (e) { }
+    }
+
+    function saveFactoryUIState() {
+      try {
+        localStorage.setItem(FACTORY_UI_KEY, JSON.stringify({
+          currentScreen,
+          activePOKey,
+          activeSkuKey,
+          activeSkuQty,
+          currentMode
+        }));
+      } catch (e) { }
+    }
+
+    function persistFactoryQueue() {
+      try {
+        localStorage.setItem(FACTORY_QUEUE_KEY, JSON.stringify(factoryScanQueue));
+      } catch (e) { }
+    }
+
+    function reapplyFactoryQueue() {
+      factoryScanQueue.forEach(job => {
+        const po = posData[job.poNumber];
+        if (!po) return;
+        if (!po.tags) po.tags = {};
+        if (!po.tags[job.tag]) po.tags[job.tag] = { sku: job.sku };
+      });
+    }
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSuccessBeep() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 1046;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.12);
+      osc.stop(audioCtx.currentTime + 0.12);
+    }
+
+    function playErrorBuzz() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 280;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.35);
+      osc.stop(audioCtx.currentTime + 0.35);
+    }
+
+    function rollUpdate(elementId, newText) {
+      const el = document.getElementById(elementId);
+      if (!el || el.innerText === String(newText)) return;
+      el.classList.remove('animate-roll');
+      void el.offsetWidth;
+      el.classList.add('animate-roll');
+      setTimeout(() => { el.innerText = newText; }, 100);
+    }
+
+    function triggerAnimation(elementId, animClass) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      el.classList.remove('animate-pop', 'animate-shake');
+      void el.offsetWidth;
+      el.classList.add(animClass);
+    }
+
+    function setGreenCardState(isRed) {
+      const box = document.getElementById('card-green-box');
+      const num = document.getElementById('green-card-num');
+
+      if (isRed) {
+        box.className = "card-red p-4 rounded-2xl text-center overflow-hidden transition-all";
+        num.className = "text-3xl font-extrabold text-red-600";
+      } else {
+        box.className = "card-green p-4 rounded-2xl text-center overflow-hidden transition-all";
+        num.className = "text-3xl font-extrabold text-emerald-600";
+      }
+    }
+
+    function rollShuffleCardText(leftLabel, leftVal, rightLabel, rightVal, isRightCardRed = false) {
+      const blueInner = document.getElementById('blue-card-inner');
+      const greenInner = document.getElementById('green-card-inner');
+
+      blueInner.classList.remove('animate-roll-shuffle');
+      greenInner.classList.remove('animate-roll-shuffle');
+      void blueInner.offsetWidth;
+      void greenInner.offsetWidth;
+
+      blueInner.classList.add('animate-roll-shuffle');
+      greenInner.classList.add('animate-roll-shuffle');
+
+      setTimeout(() => {
+        document.getElementById('blue-card-label').innerText = leftLabel;
+        document.getElementById('blue-card-num').innerText = leftVal;
+        document.getElementById('green-card-label').innerText = rightLabel;
+        document.getElementById('green-card-num').innerText = rightVal;
+        setGreenCardState(isRightCardRed);
+      }, 130);
+    }
+
+    async function fetchPOs() {
+      try {
+        const res = await fetch('/api/pos?_t=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          posData = data.pos || {};
+          reapplyFactoryQueue();
+          saveFactoryCache();
+        }
+      } catch (e) {
+        console.warn('Backend server offline, using cached POs.');
+      }
+      renderPOList();
+    }
+
+    function showScreen(id) {
+      if (id === 'screen-po-list') {
+        currentScreen = 'list';
+        saveFactoryUIState();
+        document.getElementById('screen-po-workspace').classList.add('hidden');
+        document.getElementById('screen-po-list').classList.remove('hidden');
+      } else {
+        currentScreen = 'workspace';
+        saveFactoryUIState();
+        document.getElementById('screen-po-list').classList.add('hidden');
+        document.getElementById('screen-po-workspace').classList.remove('hidden');
+      }
+    }
+
+    function handleHeaderBack() {
+      if (currentMode === 'sku') {
+        openPODetail(activePOKey);
+      } else {
+        activePOKey = '';
+        activeSkuKey = '';
+        showScreen('screen-po-list');
+      }
+    }
+
+    function renderPOList() {
+      const container = document.getElementById('po-list-container');
+      container.innerHTML = Object.entries(posData).map(([num, po]) => `
+        <div onclick="openPODetail('${num}')" class="p-4 flex justify-between items-center cursor-pointer hover:bg-gray-50 active:bg-gray-100 active:scale-[0.99] transition-all border-b">
+          <div>
+            <div class="font-extrabold text-gray-900 text-lg">${num}</div>
+            <div class="text-xs text-gray-400 font-medium">${po.customer || 'Lighthouse Cabinetry'}</div>
+          </div>
+          <span class="text-xs font-bold text-blue-600 border border-blue-200 bg-blue-50 px-3 py-1 rounded-full">${po.date || 'Aug.25.2026'}</span>
+        </div>
+      `).join('');
+    }
+
+    async function openPODetail(poNum, skipFetch = false) {
+      activePOKey = poNum;
+      activeSkuKey = "";
+      currentMode = "po";
+      currentScreen = "workspace";
+      saveFactoryUIState();
+      if (!skipFetch) await fetchPOs();
+
+      const po = posData[poNum];
+      if (!po) return;
+
+      document.getElementById('workspace-po-subhead').classList.add('hidden');
+      const titleEl = document.getElementById('workspace-title');
+      titleEl.innerText = poNum;
+      titleEl.className = "text-3xl font-extrabold text-gray-800 tracking-tight leading-tight";
+
+      let totalItems = 0;
+      (po.items || []).forEach(i => totalItems += Number(i.qty || 0));
+
+      rollShuffleCardText("Item Total", totalItems, "SKU number", po.items ? po.items.length : 0, false);
+
+      const tagMap = po.tags || {};
+
+      const rows = (po.items || []).map(item => {
+        const color = item.color || '';
+        let itemSkuClean = item.sku || '';
+        let fullSku = itemSkuClean;
+        if (color && !itemSkuClean.startsWith(color + '-')) {
+          fullSku = `${color}-${itemSkuClean}`;
+        }
+
+        let count = 0;
+        let hasMismatch = false;
+
+        Object.values(tagMap).forEach(val => {
+          if (!val) return;
+          const skuStr = typeof val === 'object' ? val.sku : val;
+          const isErr = typeof val === 'object' ? Boolean(val.isMismatch) : false;
+
+          const sUpper = skuStr.toUpperCase().trim();
+          if (sUpper === fullSku.toUpperCase().trim() || sUpper === itemSkuClean.toUpperCase().trim()) {
+            count++;
+            if (isErr) hasMismatch = true;
+          }
+        });
+
+        let countColorClass = "text-gray-800";
+        if (hasMismatch) {
+          countColorClass = "text-red-600";
+        } else if (count === item.qty && count > 0) {
+          countColorClass = "text-emerald-600";
+        }
+
+        return `
+          <div onclick="openSkuBinding('${fullSku}', ${item.qty})" class="py-3.5 px-3 flex justify-between items-center cursor-pointer hover:bg-gray-50 active:scale-[0.98] transition-all border-b">
+            <div class="w-7/12">
+              <div class="font-bold text-gray-900 text-sm">${fullSku}</div>
+              <div class="text-xs text-gray-400 truncate">Cabinet Part</div>
+            </div>
+            <div class="w-2/12 text-center font-bold text-gray-800 text-sm">${item.qty}</div>
+            <div class="w-3/12 text-right font-extrabold ${countColorClass} text-base">${count}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('sku-summary-rows').innerHTML = rows;
+
+      document.getElementById('view-sku-tags').classList.add('hidden');
+      document.getElementById('view-sku-summary').classList.remove('hidden');
+      showScreen('screen-po-workspace');
+    }
+
+    function openSkuBinding(fullSku, targetQty) {
+      activeSkuKey = fullSku;
+      activeSkuQty = targetQty;
+      currentMode = "sku";
+      currentScreen = "workspace";
+      saveFactoryUIState();
+
+      const subhead = document.getElementById('workspace-po-subhead');
+      subhead.innerText = activePOKey;
+      subhead.classList.remove('hidden');
+
+      const titleEl = document.getElementById('workspace-title');
+      titleEl.innerText = fullSku;
+      titleEl.className = "text-2xl font-bold text-gray-700 tracking-tight leading-tight";
+
+      const tagMap = posData[activePOKey]?.tags || {};
+      
+      let matchingCount = 0;
+      let hasMismatch = false;
+
+      Object.values(tagMap).forEach(val => {
+        if (!val) return;
+        const skuStr = typeof val === 'object' ? val.sku : val;
+        const isErr = typeof val === 'object' ? Boolean(val.isMismatch) : false;
+
+        if (skuStr.toUpperCase().trim() === activeSkuKey.toUpperCase().trim()) {
+          matchingCount++;
+          if (isErr) hasMismatch = true;
+        }
+      });
+
+      rollShuffleCardText("Order quantity", targetQty, "Count", matchingCount, hasMismatch);
+
+      renderTagsList(true);
+
+      document.getElementById('view-sku-summary').classList.add('hidden');
+      document.getElementById('view-sku-tags').classList.remove('hidden');
+    }
+
+    function renderTagsList(animateAll = false) {
+      const tagMap = posData[activePOKey]?.tags || {};
+      
+      const matching = Object.entries(tagMap).filter(([t, val]) => {
+        if (!val) return false;
+        const skuStr = typeof val === 'object' ? val.sku : val;
+        return skuStr.toUpperCase().trim() === activeSkuKey.toUpperCase().trim();
+      }).map(([t, val]) => ({
+        epc: t,
+        isMismatch: typeof val === 'object' ? Boolean(val.isMismatch) : false
+      }));
+
+      const hasMismatch = matching.some(m => m.isMismatch);
+      setGreenCardState(hasMismatch);
+      rollUpdate('green-card-num', matching.length);
+
+      const container = document.getElementById('scanned-tags-list');
+
+      if (matching.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">Pull scanner trigger to read RFID tags</div>`;
+        return;
+      }
+
+      container.innerHTML = matching.slice().reverse().map((item, idx) => {
+        const bgClass = item.isMismatch ? 'bg-red-100/70 text-red-600 font-semibold' : 'text-gray-700';
+        return `
+          <div class="py-3 px-3 flex justify-between items-center text-xs font-mono border-b ${bgClass} ${animateAll || idx === 0 ? 'animate-tag-pop' : ''}">
+            <span>${item.epc}</span>
+            <button onclick="deleteSingleTag('${item.epc}')" class="text-gray-400 hover:text-red-500 font-bold p-1 active:scale-90 transition-transform">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function deleteSingleTag(tag) {
+      const po = posData[activePOKey];
+      const targetTagMap = po ? po.tags : null;
+
+      if (po && targetTagMap && targetTagMap[tag]) {
+        delete targetTagMap[tag];
+        await fetch('/api/pos/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(po)
+        });
+        await fetchPOs();
+        triggerAnimation('card-green-box', 'animate-pop');
+        renderTagsList();
+      }
+    }
+
+    async function clearCurrentSkuTags() {
+      if (!activePOKey || !activeSkuKey) return;
+      if (confirm(`Clear all scanned RFID factory tags for ${activeSkuKey}?`)) {
+        const po = posData[activePOKey];
+        const targetTagMap = po ? po.tags : null;
+
+        if (po && targetTagMap) {
+          Object.keys(targetTagMap).forEach(tag => {
+            const val = targetTagMap[tag];
+            const skuStr = typeof val === 'object' ? val.sku : val;
+            if (skuStr && skuStr.toUpperCase().trim() === activeSkuKey.toUpperCase().trim()) {
+              delete targetTagMap[tag];
+            }
+          });
+          await fetch('/api/pos/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(po)
+          });
+          await fetchPOs();
+          triggerAnimation('card-green-box', 'animate-pop');
+          renderTagsList();
+        }
+      }
+    }
+
+    // DUAL-CHANNEL BURST-PROOF SCAN ENGINE
+    const listener = document.getElementById('rfid-listener');
+    let scanBuffer = "";
+    let scanTimer = null;
+
+    function keepListenerFocused() {
+      const active = document.activeElement;
+      if (active !== listener && active.tagName !== 'BUTTON' && active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA') {
+        listener.focus({ preventScroll: true });
+      }
+    }
+
+    setInterval(keepListenerFocused, 250);
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('button') && !e.target.closest('input') && !e.target.closest('select')) {
+        keepListenerFocused();
+      }
+    });
+
+    function processBufferedTags() {
+      const rawText = (scanBuffer + " " + (listener ? listener.value : "")).trim();
+      scanBuffer = "";
+      if (listener) listener.value = "";
+
+      if (!rawText) return;
+
+      const tagList = rawText
+        .split(/[\r\n\t,; ]+/)
+        .map(t => t.trim().toUpperCase())
+        .filter(t => t.length >= 4);
+
+      if (tagList.length === 0) return;
+
+      const uniqueTags = [...new Set(tagList)];
+
+      uniqueTags.forEach(tag => {
+        if (activePOKey && activeSkuKey) {
+          executeTagScan(tag);
+        }
+      });
+    }
+
+    function executeTagScan(tag) {
+      const po = posData[activePOKey];
+      if (!po || !activeSkuKey) return;
+      if (!po.tags) po.tags = {};
+      if (po.tags[tag] || factoryScanQueue.some(q => q.tag === tag)) return;
+
+      po.tags[tag] = { sku: activeSkuKey };
+      saveFactoryCache();
+      playSuccessBeep();
+      triggerAnimation('card-green-box', 'animate-pop');
+      renderTagsList(false);
+
+      factoryScanQueue.push({ poNumber: activePOKey, sku: activeSkuKey, tag });
+      persistFactoryQueue();
+      runFactoryScanWorker();
+    }
+
+    async function runFactoryScanWorker() {
+      if (factoryWorkerRunning) return;
+      factoryWorkerRunning = true;
+      try {
+        while (factoryScanQueue.length > 0) {
+          const job = factoryScanQueue[0];
+          factorySavesInFlight++;
+          try {
+            const res = await fetch('/api/factory/bind-tag', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(job)
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+
+            factoryScanQueue.shift();
+            persistFactoryQueue();
+
+            if (data.ignored || !data.success) {
+              const p = posData[job.poNumber];
+              if (p && p.tags) delete p.tags[job.tag];
+              saveFactoryCache();
+              playErrorBuzz();
+              triggerAnimation('card-green-box', 'animate-shake');
+              if (activePOKey === job.poNumber && currentMode === 'sku') renderTagsList(false);
+            } else if (data.isMismatch) {
+              playErrorBuzz();
+              triggerAnimation('card-green-box', 'animate-shake');
+            }
+          } catch (e) {
+            await new Promise(r => setTimeout(r, 1500));
+          } finally {
+            factorySavesInFlight--;
+          }
+        }
+      } finally {
+        factoryWorkerRunning = false;
+      }
+    }
+
+    window.addEventListener('online', runFactoryScanWorker);
+    setInterval(() => {
+      if (factoryScanQueue.length > 0 && !factoryWorkerRunning) runFactoryScanWorker();
+    }, 2500);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' && e.target.id !== 'rfid-listener') return;
+      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(scanTimer);
+        processBufferedTags();
+      } else if (e.key.length === 1) {
+        scanBuffer += e.key;
+        clearTimeout(scanTimer);
+        scanTimer = setTimeout(processBufferedTags, 120);
+      }
+    });
+
+    if (listener) {
+      listener.addEventListener('input', () => {
+        clearTimeout(scanTimer);
+        scanTimer = setTimeout(processBufferedTags, 100);
+      });
+    }
+
+    async function initFactoryApp() {
+      loadFactoryLocal();
+      keepListenerFocused();
+      if (factoryScanQueue.length > 0) runFactoryScanWorker();
+      await fetchPOs();
+
+      if (currentScreen === 'workspace' && activePOKey && posData[activePOKey]) {
+        const savedMode = currentMode;
+        const savedSku = activeSkuKey;
+        const savedQty = activeSkuQty;
+        await openPODetail(activePOKey, true);
+        if (savedMode === 'sku' && savedSku) {
+          openSkuBinding(savedSku, savedQty);
+        }
+      } else {
+        showScreen('screen-po-list');
+      }
+    }
+
+    setInterval(async () => {
+      if (factorySavesInFlight > 0 || factoryScanQueue.length > 0) return;
+      await fetchPOs();
+      if (currentScreen === 'workspace' && activePOKey && posData[activePOKey]) {
+        if (currentMode === 'po') openPODetail(activePOKey, true);
+        else if (currentMode === 'sku') renderTagsList(false);
+      }
+    }, 2000);
+
+    initFactoryApp();
+  </script>
+</body>
+
+</html>

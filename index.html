@@ -1,0 +1,2622 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>PO Management Portal</title>
+    <link rel="icon" type="image/png" href="tablogo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', '"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F3F6FA;
+            font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .search-input-wrapper {
+            position: relative;
+        }
+
+        .catalog-search-popover {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            width: 480px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            box-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.14);
+            z-index: 9999;
+            display: none;
+            flex-direction: column;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+
+        .color-select-wrapper {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #ffffff;
+            height: 100%;
+            padding: 0 10px;
+            gap: 8px;
+            cursor: pointer;
+            width: 100%;
+            user-select: none;
+            transition: all 0.15s ease;
+        }
+
+        .color-select-wrapper:hover {
+            border-color: #93c5fd;
+            background: #f8fafc;
+        }
+
+        .color-swatch {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        .color-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #0f172a;
+            flex: 1;
+            letter-spacing: 0.01em;
+        }
+
+        .chevron {
+            color: #94a3b8;
+            font-size: 9px;
+            flex-shrink: 0;
+        }
+
+        .color-dropdown {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            width: 100%;
+            min-width: 116px;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.14);
+            border: 1px solid #e2e8f0;
+            z-index: 99999;
+            overflow: hidden;
+            display: none;
+            flex-direction: column;
+            padding: 4px;
+        }
+
+        .color-dropdown.open {
+            display: flex;
+        }
+
+        .color-option {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+            font-size: 12px;
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .color-option:hover {
+            background-color: #f1f5f9;
+        }
+
+        .color-option.selected {
+            background-color: #eff6ff;
+            color: #2563eb;
+            font-weight: 700;
+        }
+
+        .opt-swatch {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        .sku-scroll-container::-webkit-scrollbar,
+        #po-sidebar-list::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .sku-scroll-container::-webkit-scrollbar-track,
+        #po-sidebar-list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .sku-scroll-container::-webkit-scrollbar-thumb,
+        #po-sidebar-list::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+
+        .sku-scroll-container::-webkit-scrollbar-thumb:hover,
+        #po-sidebar-list::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @keyframes modalPopIn {
+            from {
+                opacity: 0;
+                transform: scale(0.96) translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .modal-card-animate {
+            animation: modalPopIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+
+<body class="text-slate-800 p-5 h-screen overflow-x-hidden">
+    <div class="max-w-[1460px] mx-auto w-full h-full flex gap-5">
+
+        <!-- LEFT SIDEBAR: PO / LABEL BATCH LIST & ROLE SWITCH BAR -->
+        <div class="w-64 flex-shrink-0 flex flex-col gap-3 h-full">
+
+            <!-- MODE SELECTOR TABS: RECEIVING / ADD LABEL -->
+            <div class="w-full bg-slate-200/75 p-1 rounded-xl flex items-center gap-1 flex-shrink-0">
+                <button onclick="switchMode(false)" id="tab-receiving"
+                    class="flex-1 h-9 rounded-lg font-semibold text-xs transition-all bg-white text-blue-600 shadow-sm">
+                    Receiving
+                </button>
+                <button onclick="switchMode(true)" id="tab-add-label"
+                    class="flex-1 h-9 rounded-lg font-medium text-xs transition-all text-slate-600 hover:text-slate-900">
+                    Add Label
+                </button>
+            </div>
+
+            <!-- SEARCH BAR -->
+            <div class="relative flex-shrink-0">
+                <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+                </svg>
+                <input type="text" id="search-po-input" oninput="handleSidebarSearch(this.value)"
+                    placeholder="Search order..."
+                    class="w-full h-9 bg-white rounded-xl border border-slate-200/90 pl-8 pr-3 font-medium text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+            </div>
+
+            <!-- NEW ITEM ACTION BUTTON -->
+            <button id="btn-create-action" onclick="handleCreateAction()"
+                class="w-full h-10 bg-white rounded-xl border border-dashed border-slate-300 font-semibold text-xs text-slate-700 hover:border-blue-400 hover:bg-blue-50/40 hover:text-blue-600 active:scale-[0.99] flex items-center justify-center gap-1.5 transition flex-shrink-0">
+                <span class="text-base leading-none">+</span> <span id="lbl-create-action">New PO</span>
+            </button>
+
+            <!-- SIDEBAR ITEM LIST -->
+            <div id="po-sidebar-list" class="space-y-2 overflow-y-auto flex-1 pr-0.5"></div>
+
+            <!-- ROLE SWITCH BAR (BOTTOM ALIGNED) -->
+            <div class="w-full h-11 bg-slate-200/75 p-1 rounded-xl flex items-center gap-1 flex-shrink-0">
+                <button onclick="setUserRole('warehouse')" id="btn-role-warehouse"
+                    class="flex-1 h-full rounded-lg font-semibold text-xs transition-all bg-white text-blue-600 shadow-sm">
+                    Warehouse
+                </button>
+                <button onclick="setUserRole('factory')" id="btn-role-factory"
+                    class="flex-1 h-full rounded-lg font-medium text-xs transition-all text-slate-600 hover:text-slate-900">
+                    Factory
+                </button>
+            </div>
+        </div>
+
+        <!-- MAIN EDITOR CONTAINER -->
+        <div class="flex-1 flex flex-col h-full gap-4 overflow-hidden">
+
+            <!-- TOP CARD SECTION: PO MODE HEADER -->
+            <div id="po-top-card"
+                class="bg-white border border-slate-200/80 p-5 rounded-2xl space-y-4 flex-shrink-0 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+
+                <!-- PO TITLE HEADER & ACTION BUTTONS -->
+                <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                    <div id="po-header-title-container" class="flex items-center gap-3">
+                        <!-- DYNAMICALLY RENDERED BY userRole -->
+                    </div>
+
+                    <!-- ACTION BUTTONS -->
+                    <div class="flex items-center gap-2">
+                        <button onclick="triggerCSVImport()" title="Import Serial CSV Data"
+                            class="h-9 px-3.5 bg-white rounded-xl border border-slate-200/90 font-semibold text-xs text-slate-700 hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98] transition flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                            </svg>
+                            Import
+                        </button>
+                        <input type="file" id="import-csv-file-input" accept=".csv" class="hidden"
+                            onchange="handleCSVImport(event)" />
+
+                        <button onclick="printPOCSV()" title="Print CSV"
+                            class="h-9 px-3.5 bg-white rounded-xl border border-slate-200/90 font-semibold text-xs text-slate-700 hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98] transition flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                            Print CSV
+                        </button>
+
+                        <button id="btn-delete-po" onclick="deleteCurrentPO()" title="Delete PO"
+                            class="w-9 h-9 bg-red-50/80 rounded-xl border border-red-200/90 flex items-center justify-center hover:bg-red-100 active:scale-[0.98] transition">
+                            <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+
+                        <button id="btn-save-po" onclick="saveCurrentPO(true)" title="Auto-saves automatically"
+                            class="h-9 px-4 bg-blue-50 rounded-xl border border-blue-200/90 font-bold text-xs text-blue-600 hover:bg-blue-100 active:scale-[0.98] transition flex items-center justify-center">
+                            SAVE
+                        </button>
+                    </div>
+                </div>
+
+                <!-- FORM INPUT GRID -->
+                <div class="grid grid-cols-12 gap-5 text-xs">
+
+                    <!-- LEFT SECTION: CUSTOMER DETAILS -->
+                    <div class="col-span-5 border-r border-slate-100 pr-5 space-y-2.5">
+                        <span class="font-bold text-[11px] uppercase tracking-wider text-slate-400 block">Customer Details</span>
+
+                        <div class="relative">
+                            <input type="text" id="cust-name" list="customer-suggestions" oninput="onCustomerInput()"
+                                placeholder="Type or select customer..."
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-3 font-semibold text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                            <datalist id="customer-suggestions"></datalist>
+                        </div>
+
+                        <!-- 2-COLUMN SUB-GRID: ADDRESS ON LEFT, TEL & EMAIL ON RIGHT -->
+                        <div class="grid grid-cols-12 gap-3 pt-0.5">
+                            <div class="col-span-5 space-y-1">
+                                <div class="flex items-center gap-1.5 font-semibold text-[11px] text-slate-500">
+                                    <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    <span>Address</span>
+                                </div>
+                                <textarea id="cust-address" rows="3"
+                                    class="w-full bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 p-2 font-medium text-[11px] text-slate-600 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 resize-none leading-relaxed transition">1234 Lighthouse Rd,
+Atlanta, GA 30305
+United States</textarea>
+                            </div>
+
+                            <div class="col-span-7 space-y-2">
+                                <div>
+                                    <div class="flex items-center gap-1.5 font-semibold text-[11px] text-slate-500 mb-1">
+                                        <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                                        </svg>
+                                        <span>Telephone</span>
+                                    </div>
+                                    <input type="text" id="cust-phone" value="227-555-0100"
+                                        class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-700 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center gap-1.5 font-semibold text-[11px] text-slate-500 mb-1">
+                                        <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                        </svg>
+                                        <span>Email</span>
+                                    </div>
+                                    <input type="text" id="cust-email" value="Keystonetile@gmail.com"
+                                        class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-700 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 truncate transition" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT SECTION: LOGISTICS FORM INPUTS -->
+                    <div class="col-span-7 grid grid-cols-3 gap-x-3.5 gap-y-2.5">
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">Invoice NO</label>
+                            <input type="text" id="log-invoice"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">Port of loading</label>
+                            <input type="text" id="log-pol"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">Container NO</label>
+                            <input type="text" id="log-container"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">Vessel</label>
+                            <input type="text" id="log-vessel"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">Port of Discharge</label>
+                            <input type="text" id="log-pod"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">ETA</label>
+                            <input type="text" id="log-eta"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">B/L</label>
+                            <input type="text" id="log-bl"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+                        <div>
+                            <label class="font-semibold text-[11px] text-slate-500 block mb-1">Place of delivery</label>
+                            <input type="text" id="log-place-delivery"
+                                class="w-full h-8 bg-slate-50/70 focus:bg-white rounded-lg border border-slate-200/90 px-2.5 font-medium text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        </div>
+                        <div></div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- TOP CARD SECTION: ADD LABEL MODE HEADER -->
+            <div id="add-label-top-card"
+                class="bg-white border border-slate-200/80 px-5 py-4 rounded-2xl flex justify-between items-center flex-shrink-0 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hidden">
+                <div class="flex items-center gap-4">
+                    <span class="text-base font-bold text-slate-800 tracking-tight">Adding Serial Numbers to Boxes</span>
+                    <div class="flex items-center gap-2 bg-slate-50 px-3 h-9 rounded-xl border border-slate-200/90">
+                        <span class="font-medium text-xs text-slate-500">Batch Title:</span>
+                        <input type="text" id="label-batch-title-input" oninput="updateCurrentBatchTitle(this.value)"
+                            placeholder="e.g. L1 or Custom Title"
+                            class="font-bold text-xs text-slate-800 bg-transparent focus:outline-none w-36" />
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="triggerCSVImport()" title="Import Serial CSV Data"
+                        class="h-9 px-3.5 bg-white rounded-xl border border-slate-200/90 font-semibold text-xs text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                        </svg>
+                        Import
+                    </button>
+                    <input type="file" id="import-csv-file-input" accept=".csv" class="hidden"
+                        onchange="handleCSVImport(event)" />
+
+                    <button onclick="exportFishbowlCSV()" title="Export Fishbowl Serial CSV"
+                        class="h-9 px-3.5 bg-white rounded-xl border border-slate-200/90 font-semibold text-xs text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        Print CSV
+                    </button>
+                    <button onclick="deleteCurrentBatch()" title="Delete Batch"
+                        class="w-9 h-9 bg-red-50/80 rounded-xl border border-red-200/90 flex items-center justify-center hover:bg-red-100 transition">
+                        <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                    <button onclick="saveCurrentBatch()" title="Save Batch"
+                        class="h-9 px-4 bg-blue-50 rounded-xl border border-blue-200/90 font-bold text-xs text-blue-600 hover:bg-blue-100 transition flex items-center justify-center">
+                        SAVE
+                    </button>
+                </div>
+            </div>
+
+            <!-- ITEM ADD BAR (HIDDEN IN FACTORY MODE) -->
+            <div id="item-add-bar" class="flex items-center gap-3 flex-shrink-0">
+                <button onclick="addItemRow()"
+                    class="h-9 px-4 bg-slate-800 text-white rounded-xl font-semibold text-xs hover:bg-slate-900 active:scale-[0.98] transition shadow-2xs flex items-center justify-center gap-1.5">
+                    <span>+ Add Item Line</span>
+                </button>
+
+                <div class="search-input-wrapper">
+                    <input type="text" id="new-sku-input" oninput="handleCatalogSearch(this.value)"
+                        onfocus="handleCatalogSearch(this.value)" onkeydown="handleSkuInputKeydown(event)"
+                        placeholder="Search or enter SKU..." autocomplete="off"
+                        class="w-52 h-9 bg-white border border-slate-200/90 rounded-xl px-3.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+
+                    <div id="catalogDropdownPanel" class="catalog-search-popover"></div>
+                </div>
+
+                <div class="flex items-center gap-2 ml-1">
+                    <span class="font-medium text-xs text-slate-500">Default Color</span>
+                    <div id="defaultColorPickerContainer" class="w-28 h-9"></div>
+                </div>
+
+                <div class="flex-1"></div>
+                <button onclick="clearAllItems()"
+                    class="h-9 px-3.5 bg-white rounded-xl border border-red-200/90 font-semibold text-xs text-red-500 hover:bg-red-50 active:scale-[0.98] transition flex items-center justify-center">
+                    Clear all
+                </button>
+            </div>
+
+            <!-- TABLE CONTAINER -->
+            <div
+                class="flex-1 flex flex-col min-h-0 bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+
+                <!-- FIXED TABLE HEADER CONTAINER -->
+                <div id="table-header-container" class="w-full bg-slate-50/90 border-b border-slate-200/80 flex-shrink-0 px-4 py-2.5">
+                    <!-- DYNAMICALLY RENDERED BY MODE -->
+                </div>
+
+                <!-- TWO-COLUMN CONTAINER (NON-SCROLLING PARENT) -->
+                <div id="table-layout-container" class="flex-1 min-h-0 flex gap-4 px-4 pt-1 overflow-hidden">
+
+                    <!-- 1. INDEPENDENT SKU LIST SCROLLER -->
+                    <div class="flex-1 h-full min-h-0 overflow-y-auto sku-scroll-container pr-1">
+                        <table class="w-full text-left text-xs">
+                            <tbody id="items-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- 2. INDEPENDENT SERIAL NUMBER SCROLLER -->
+                    <div id="serial-number-panel"
+                        class="w-72 border-l border-slate-100 pl-4 hidden flex-col h-full min-h-0 py-2">
+                        <div id="serial-number-list"
+                            class="flex-1 min-h-0 overflow-y-auto sku-scroll-container space-y-1 font-mono text-[11px] text-slate-600 pr-1">
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- FIXED ORDER TOTAL FOOTER -->
+                <div id="order-total-footer"
+                    class="px-5 py-3 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between flex-shrink-0">
+                    <div class="flex items-baseline gap-2">
+                        <span class="font-semibold text-xs text-slate-500">Order total</span>
+                        <span class="font-bold text-base text-slate-900 tabular-nums">$<span id="order-total-amount">0</span></span>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- UNIVERSAL CUSTOM POPUP MODAL -->
+    <div id="app-modal-backdrop" onclick="if (event.target === this) closeAppModal(null)"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-[2px] p-4">
+        <div class="modal-card-animate bg-white w-full max-w-md rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden">
+
+            <!-- Header -->
+            <div class="px-6 pt-5 pb-3 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3.5">
+                    <div id="app-modal-icon"
+                        class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 flex-shrink-0 mt-0.5">
+                    </div>
+                    <div>
+                        <h3 id="app-modal-title" class="font-bold text-base text-slate-900 leading-snug">Title</h3>
+                        <p id="app-modal-message" class="text-xs text-slate-500 mt-1 leading-relaxed whitespace-pre-line">Message</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAppModal(null)"
+                    class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center flex-shrink-0 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Optional Input Field (Only shown for prompts) -->
+            <div id="app-modal-input-wrap" class="px-6 pt-1 pb-3 hidden">
+                <label id="app-modal-input-label" for="app-modal-input"
+                    class="block font-semibold text-xs text-slate-600 mb-1.5">Input</label>
+                <input type="text" id="app-modal-input" autocomplete="off"
+                    class="w-full h-10 bg-slate-50/70 focus:bg-white rounded-xl border border-slate-200/90 px-3.5 font-semibold text-sm text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="px-6 py-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2.5 mt-2">
+                <button type="button" id="app-modal-cancel-btn" onclick="closeAppModal(null)"
+                    class="h-9 px-4 bg-white rounded-xl border border-slate-200/90 font-semibold text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-800 active:scale-[0.98] transition">
+                    Cancel
+                </button>
+                <button type="button" id="app-modal-confirm-btn" onclick="confirmAppModal()"
+                    class="h-9 px-4 bg-blue-600 rounded-xl font-semibold text-xs text-white hover:bg-blue-700 active:scale-[0.98] transition shadow-2xs">
+                    Confirm
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        /* --- UNIVERSAL POPUP ENGINE --- */
+        let isAppModalOpen = false;
+        let appModalResolve = null;
+        let appModalMode = 'alert';
+
+        const MODAL_VARIANTS = {
+            info: {
+                iconBg: 'bg-blue-50 border-blue-100 text-blue-600',
+                btnBg: 'bg-blue-600 hover:bg-blue-700 text-white',
+                svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>`
+            },
+            danger: {
+                iconBg: 'bg-red-50 border-red-100 text-red-500',
+                btnBg: 'bg-red-600 hover:bg-red-700 text-white',
+                svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`
+            },
+            warning: {
+                iconBg: 'bg-amber-50 border-amber-100 text-amber-600',
+                btnBg: 'bg-slate-800 hover:bg-slate-900 text-white',
+                svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`
+            },
+            success: {
+                iconBg: 'bg-emerald-50 border-emerald-100 text-emerald-600',
+                btnBg: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+                svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>`
+            }
+        };
+
+        function openAppModal({ mode = 'alert', variant = 'info', title = '', message = '', inputLabel = '', placeholder = '', defaultValue = '', confirmText = 'OK', cancelText = 'Cancel' }) {
+            return new Promise((resolve) => {
+                const backdrop = document.getElementById('app-modal-backdrop');
+                const iconEl = document.getElementById('app-modal-icon');
+                const titleEl = document.getElementById('app-modal-title');
+                const msgEl = document.getElementById('app-modal-message');
+                const inputWrap = document.getElementById('app-modal-input-wrap');
+                const inputLabelEl = document.getElementById('app-modal-input-label');
+                const inputEl = document.getElementById('app-modal-input');
+                const cancelBtn = document.getElementById('app-modal-cancel-btn');
+                const confirmBtn = document.getElementById('app-modal-confirm-btn');
+
+                const theme = MODAL_VARIANTS[variant] || MODAL_VARIANTS.info;
+                iconEl.className = `w-10 h-10 rounded-xl border flex items-center justify-center flex-shrink-0 mt-0.5 ${theme.iconBg}`;
+                iconEl.innerHTML = theme.svg;
+
+                titleEl.textContent = title;
+                msgEl.textContent = message;
+
+                confirmBtn.textContent = confirmText;
+                confirmBtn.className = `h-9 px-4 rounded-xl font-semibold text-xs active:scale-[0.98] transition shadow-2xs ${theme.btnBg}`;
+                cancelBtn.textContent = cancelText;
+
+                if (mode === 'alert') {
+                    cancelBtn.classList.add('hidden');
+                } else {
+                    cancelBtn.classList.remove('hidden');
+                }
+
+                if (mode === 'prompt') {
+                    inputWrap.classList.remove('hidden');
+                    inputLabelEl.textContent = inputLabel;
+                    inputEl.placeholder = placeholder;
+                    inputEl.value = defaultValue;
+                } else {
+                    inputWrap.classList.add('hidden');
+                }
+
+                appModalMode = mode;
+                appModalResolve = resolve;
+                isAppModalOpen = true;
+
+                backdrop.classList.remove('hidden');
+                backdrop.classList.add('flex');
+
+                setTimeout(() => {
+                    if (mode === 'prompt') inputEl.focus();
+                    else confirmBtn.focus();
+                }, 30);
+            });
+        }
+
+        function closeAppModal(result) {
+            const backdrop = document.getElementById('app-modal-backdrop');
+            if (backdrop) {
+                backdrop.classList.add('hidden');
+                backdrop.classList.remove('flex');
+            }
+            isAppModalOpen = false;
+            if (appModalResolve) {
+                const res = appModalResolve;
+                appModalResolve = null;
+                res(result);
+            }
+        }
+
+        function confirmAppModal() {
+            if (appModalMode === 'prompt') {
+                const val = document.getElementById('app-modal-input').value;
+                closeAppModal(val);
+            } else {
+                closeAppModal(true);
+            }
+        }
+
+        const appAlert = (title, message, variant = 'warning') =>
+            openAppModal({ mode: 'alert', variant, title, message, confirmText: 'OK' });
+
+        const appConfirm = (title, message, confirmText = 'Confirm', variant = 'danger') =>
+            openAppModal({ mode: 'confirm', variant, title, message, confirmText, cancelText: 'Cancel' });
+
+        const appPrompt = (title, message, inputLabel, placeholder, confirmText = 'Create') =>
+            openAppModal({ mode: 'prompt', variant: 'info', title, message, inputLabel, placeholder, confirmText, cancelText: 'Cancel' });
+
+        document.addEventListener('keydown', (e) => {
+            if (!isAppModalOpen) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeAppModal(null);
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                confirmAppModal();
+            }
+        });
+
+        let currentPOs = {};
+        let labelBatches = {};
+        let activeBatchId = "L1";
+        let activePONum = "PO4561";
+        let defaultColor = "DW";
+        let masterCatalog = [];
+        let userRole = "warehouse";
+        let isAddLabelMode = false;
+        let selectedRowSku = null;
+        let batchSaveTimer = null;
+
+        const cleanSku = (str) => (str || '').toUpperCase().trim().replace(/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)[\s-]+/i, '');
+
+        function findPOKey(pos, poNumber) {
+            if (!poNumber || !pos) return null;
+            if (pos[poNumber]) return poNumber;
+            const upper = poNumber.toUpperCase().trim();
+            if (pos[upper]) return upper;
+            const withPO = upper.startsWith('PO') ? upper : 'PO' + upper;
+            if (pos[withPO]) return withPO;
+            const stripped = upper.replace(/^PO/i, '');
+            if (pos[stripped]) return stripped;
+            return null;
+        }
+
+        const COLORS = [
+            { code: 'DW', label: 'DW', hex: '#ffffff', border: true },
+            { code: 'SC', label: 'SC', hex: '#fff8e5', border: true },
+            { code: 'GS', label: 'GS', hex: '#979aa7' },
+            { code: 'BS', label: 'BS', hex: '#1553a3' },
+            { code: 'SMS', label: 'SMS', hex: '#b08668' },
+            { code: 'SJ', label: 'SJ', hex: '#27282a' },
+            { code: 'FLW', label: 'FLW', hex: '#2D926F' },
+            { code: 'CBOX', label: 'CBOX', hex: '#2D926F' }
+        ];
+
+        let CUSTOMER_PRESETS = {
+            "Lighthouse cabinetry": {
+                address: "1234 Lighthouse Rd,\nAtlanta, GA 30305\nUnited States",
+                phone: "227-555-0100",
+                email: "Keystonetile@gmail.com"
+            },
+            "Discount fancy": {
+                address: "5678 Commerce Blvd,\nDallas, TX 75201\nUnited States",
+                phone: "214-555-0199",
+                email: "orders@discountfancy.com"
+            },
+            "Woodcraft": {
+                address: "910 Industrial Pkwy,\nSeattle, WA 98101\nUnited States",
+                phone: "206-555-0144",
+                email: "info@woodcraft.com"
+            }
+        };
+
+        function getFormattedDate() {
+            const now = new Date();
+            const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            return `${months[now.getMonth()]}.${now.getDate()}.${now.getFullYear()}`;
+        }
+
+        function getFormattedDateTime() {
+            const now = new Date();
+            const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            let hours = now.getHours();
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const ampm = hours >= 12 ? 'p.m.' : 'a.m.';
+            hours = hours % 12;
+            hours = hours ? hours : 12;
+            return `${months[now.getMonth()]}.${now.getDate()}.${now.getFullYear()} ${hours}:${minutes} ${ampm}`;
+        }
+
+        /* --- LOCAL STORAGE PERSISTENCE --- */
+        function loadFromLocalStorage() {
+            try {
+                const storedPOs = localStorage.getItem('po_portal_pos');
+                if (storedPOs) {
+                    const parsed = JSON.parse(storedPOs);
+                    if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+                        currentPOs = parsed;
+                    }
+                }
+                const storedBatches = localStorage.getItem('po_portal_batches');
+                if (storedBatches) {
+                    const parsedB = JSON.parse(storedBatches);
+                    if (parsedB && typeof parsedB === 'object' && Object.keys(parsedB).length > 0) {
+                        labelBatches = parsedB;
+                    }
+                }
+            } catch (e) { }
+        }
+
+        function saveUIState() {
+            try {
+                localStorage.setItem('po_portal_ui_state', JSON.stringify({
+                    activePONum,
+                    activeBatchId,
+                    isAddLabelMode,
+                    userRole
+                }));
+            } catch (e) { }
+        }
+
+        function loadUIState() {
+            try {
+                const raw = localStorage.getItem('po_portal_ui_state');
+                if (!raw) return;
+                const state = JSON.parse(raw);
+                if (state.activePONum) activePONum = state.activePONum;
+                if (state.activeBatchId) activeBatchId = state.activeBatchId;
+                if (typeof state.isAddLabelMode === 'boolean') isAddLabelMode = state.isAddLabelMode;
+                if (state.userRole === 'warehouse' || state.userRole === 'factory') userRole = state.userRole;
+            } catch (e) { }
+        }
+
+        function saveToLocalStorage() {
+            try {
+                localStorage.setItem('po_portal_pos', JSON.stringify(currentPOs));
+                localStorage.setItem('po_portal_batches', JSON.stringify(labelBatches));
+                saveUIState();
+            } catch (e) { }
+        }
+
+        /* --- BATCH MANAGEMENT LOGIC --- */
+        function generateNextBatchTitle() {
+            let maxNum = 0;
+            Object.values(labelBatches).forEach(b => {
+                const t = (b.title || b.id || '').trim();
+                const match = t.match(/^L(\d+)$/i);
+                if (match) {
+                    const num = parseInt(match[1], 10);
+                    if (num > maxNum) maxNum = num;
+                }
+            });
+            return 'L' + (maxNum + 1);
+        }
+
+        function createNewBatch(customTitle) {
+            let title = (customTitle !== undefined && customTitle !== null) ? customTitle.trim() : '';
+            if (!title) {
+                title = generateNextBatchTitle();
+            }
+
+            let baseId = title;
+            let id = baseId;
+            let counter = 1;
+            while (labelBatches[id]) {
+                id = `${baseId}_${counter++}`;
+            }
+
+            labelBatches[id] = {
+                id: id,
+                title: title,
+                date: getFormattedDateTime(),
+                items: [],
+                tags: {}
+            };
+
+            activeBatchId = id;
+            selectedRowSku = null;
+            saveCurrentBatch();
+            renderSidebar();
+            renderActiveBatch();
+        }
+
+        function ensureActiveBatchExists() {
+            if (Object.keys(labelBatches).length === 0) {
+                labelBatches['L1'] = {
+                    id: 'L1',
+                    title: 'L1',
+                    date: getFormattedDateTime(),
+                    items: [
+                        { color: "DW", sku: "VSB24", price: 32, qty: 4 },
+                        { color: "DW", sku: "B12", price: 32, qty: 12 }
+                    ],
+                    tags: {}
+                };
+                activeBatchId = 'L1';
+            }
+            if (!labelBatches[activeBatchId]) {
+                activeBatchId = Object.keys(labelBatches)[0];
+            }
+        }
+
+        async function handleCreateAction() {
+            if (isAddLabelMode) {
+                const nextTitle = generateNextBatchTitle();
+                const inputTitle = await appPrompt(
+                    'New Label Batch',
+                    'Enter a custom name, or leave blank to auto-assign the next batch number.',
+                    'Batch Title',
+                    `Leave empty for ${nextTitle}...`,
+                    'Create Batch'
+                );
+                if (inputTitle === null) return;
+                createNewBatch(inputTitle);
+            } else {
+                createNewPO();
+            }
+        }
+
+        function selectBatch(id) {
+            activeBatchId = id;
+            selectedRowSku = null;
+            saveUIState();
+            renderSidebar();
+            renderActiveBatch();
+        }
+
+        function renderActiveBatch() {
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+            if (!batch) return;
+
+            const titleInput = document.getElementById('label-batch-title-input');
+            if (titleInput) {
+                titleInput.value = batch.title || batch.id;
+            }
+
+            renderItemsTable(batch.items || []);
+        }
+
+        function updateCurrentBatchTitle(newTitle) {
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+            if (batch) {
+                batch.title = newTitle;
+                renderSidebar();
+                saveCurrentBatchDebounced();
+            }
+        }
+
+        async function saveCurrentBatch() {
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+            if (!batch) return;
+
+            saveToLocalStorage();
+
+            const payload = JSON.stringify({ batchId: activeBatchId, batch: batch, labelBatches: labelBatches });
+            const headers = { 'Content-Type': 'application/json' };
+
+            try { await fetch('/api/add-label/save-batch', { method: 'POST', headers, body: payload }); } catch (e) { }
+            try { await fetch('/api/pos/save', { method: 'POST', headers, body: JSON.stringify({ labelBatches }) }); } catch (e) { }
+        }
+
+        function saveCurrentBatchDebounced() {
+            clearTimeout(batchSaveTimer);
+            batchSaveTimer = setTimeout(() => {
+                saveCurrentBatch();
+            }, 400);
+        }
+
+        async function deleteCurrentBatch() {
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+            const displayTitle = batch ? (batch.title || activeBatchId) : activeBatchId;
+
+            const confirmed = await appConfirm(
+                'Delete Label Batch',
+                `Are you sure you want to delete "${displayTitle}"? This action cannot be undone.`,
+                'Delete',
+                'danger'
+            );
+            if (!confirmed) return;
+
+            try {
+                await fetch(`/api/add-label/batch/${activeBatchId}`, { method: 'DELETE' });
+            } catch (e) { }
+
+            delete labelBatches[activeBatchId];
+            saveToLocalStorage();
+            const keys = Object.keys(labelBatches);
+            if (keys.length > 0) {
+                activeBatchId = keys[0];
+            } else {
+                createNewBatch('L1');
+            }
+            renderSidebar();
+            renderActiveBatch();
+        }
+
+        /* --- NAVIGATION & MODE SWITCHING --- */
+        function switchMode(addLabelActive) {
+            isAddLabelMode = addLabelActive;
+            saveUIState();
+
+            const tabReceiving = document.getElementById('tab-receiving');
+            const tabAddLabel = document.getElementById('tab-add-label');
+            const searchInput = document.getElementById('search-po-input');
+            const btnCreateText = document.getElementById('lbl-create-action');
+
+            const poCard = document.getElementById('po-top-card');
+            const labelCard = document.getElementById('add-label-top-card');
+            const footer = document.getElementById('order-total-footer');
+
+            if (isAddLabelMode) {
+                tabAddLabel.className = "flex-1 h-9 rounded-lg font-semibold text-xs transition-all bg-white text-blue-600 shadow-sm";
+                tabReceiving.className = "flex-1 h-9 rounded-lg font-medium text-xs transition-all text-slate-600 hover:text-slate-900";
+                if (searchInput) searchInput.placeholder = "Search batches...";
+                if (btnCreateText) btnCreateText.textContent = "New label batch";
+
+                poCard.classList.add('hidden');
+                labelCard.classList.remove('hidden');
+                footer.classList.add('hidden');
+
+                ensureActiveBatchExists();
+                renderActiveBatch();
+            } else {
+                tabReceiving.className = "flex-1 h-9 rounded-lg font-semibold text-xs transition-all bg-white text-blue-600 shadow-sm";
+                tabAddLabel.className = "flex-1 h-9 rounded-lg font-medium text-xs transition-all text-slate-600 hover:text-slate-900";
+                if (searchInput) searchInput.placeholder = "Search order...";
+                if (btnCreateText) btnCreateText.textContent = "New PO";
+
+                labelCard.classList.add('hidden');
+                poCard.classList.remove('hidden');
+                footer.classList.remove('hidden');
+
+                ensureActivePOExists();
+                renderActivePO();
+            }
+
+            const searchVal = searchInput ? searchInput.value : '';
+            if (searchVal) handleSidebarSearch(searchVal);
+            else renderSidebar();
+        }
+
+        function setUserRole(role) {
+            userRole = role;
+            saveUIState();
+            const btnW = document.getElementById('btn-role-warehouse');
+            const btnF = document.getElementById('btn-role-factory');
+            const btnCreateAction = document.getElementById('btn-create-action');
+            const btnDelete = document.getElementById('btn-delete-po');
+            const itemAddBar = document.getElementById('item-add-bar');
+
+            if (role === 'warehouse') {
+                btnW.className = "flex-1 h-full rounded-lg font-semibold text-xs transition-all bg-white text-blue-600 shadow-sm";
+                btnF.className = "flex-1 h-full rounded-lg font-medium text-xs transition-all text-slate-600 hover:text-slate-900";
+                if (btnCreateAction) btnCreateAction.style.display = "flex";
+                if (btnDelete) btnDelete.style.display = "flex";
+                if (itemAddBar) itemAddBar.style.display = "flex";
+            } else {
+                btnF.className = "flex-1 h-full rounded-lg font-semibold text-xs transition-all bg-white text-amber-600 shadow-sm";
+                btnW.className = "flex-1 h-full rounded-lg font-medium text-xs transition-all text-slate-600 hover:text-slate-900";
+                if (btnCreateAction) btnCreateAction.style.display = "none";
+                if (btnDelete) btnDelete.style.display = "none";
+                if (itemAddBar) itemAddBar.style.display = "none";
+            }
+
+            renderSidebar();
+            renderActivePO();
+        }
+
+        function handleSidebarSearch(query) {
+            if (isAddLabelMode) {
+                const term = query.toLowerCase().trim();
+                const entries = Object.entries(labelBatches).filter(([id, batch]) => {
+                    return (batch.title || id).toLowerCase().includes(term);
+                });
+                renderSidebar(entries);
+            } else {
+                filterPOList(query);
+            }
+        }
+
+        function filterPOList(query) {
+            const term = query.toLowerCase().trim();
+            const entries = Object.entries(currentPOs).filter(([num, po]) => {
+                const rawWPO = po.warehousePO || po.poNumber || num || '';
+                const displayWPO = rawWPO.toLowerCase().startsWith('po') ? rawWPO.toLowerCase() : 'po' + rawWPO.toLowerCase();
+                const fPO = (po.factoryPO || '').toLowerCase();
+                const cust = (po.customer || '').toLowerCase();
+                return displayWPO.includes(term) || rawWPO.toLowerCase().includes(term) || fPO.includes(term) || cust.includes(term);
+            });
+            renderSidebar(entries);
+        }
+
+        function renderSidebar(entries) {
+            const list = document.getElementById('po-sidebar-list');
+            if (!list) return;
+
+            if (!entries) {
+                const q = document.getElementById('search-po-input');
+                if (q && q.value.trim()) { handleSidebarSearch(q.value); return; }
+            }
+
+            if (isAddLabelMode) {
+                const batchEntries = entries || Object.entries(labelBatches);
+                if (batchEntries.length === 0) {
+                    list.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No label batches</div>`;
+                    return;
+                }
+
+                list.innerHTML = batchEntries.map(([id, batch]) => {
+                    const isSelected = activeBatchId === id;
+                    const displayTitle = batch.title || id;
+                    const dateStr = batch.date || getFormattedDateTime();
+
+                    return `
+                        <div onclick="selectBatch('${id}')" class="w-full rounded-xl p-3.5 flex flex-col justify-between cursor-pointer transition-all ${isSelected ? 'bg-white border-2 border-blue-500 ring-2 ring-blue-500/10 shadow-sm' : 'bg-white border border-slate-200/80 hover:border-slate-300 hover:shadow-2xs'}">
+                            <div class="font-bold text-sm text-slate-900 leading-snug truncate">${displayTitle}</div>
+                            <div class="font-medium text-[11px] text-slate-400 mt-1">${dateStr}</div>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                const poEntries = entries || Object.entries(currentPOs);
+                if (poEntries.length === 0) {
+                    list.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No matching orders</div>`;
+                    return;
+                }
+
+                list.innerHTML = poEntries.map(([num, po]) => {
+                    const rawWPO = po.warehousePO || po.poNumber || num;
+                    const fullWPO = rawWPO;
+                    const fPO = po.factoryPO ? po.factoryPO.trim() : '';
+                    const isSelected = activePONum === num && !isAddLabelMode;
+
+                    let cardContentHTML = '';
+                    if (userRole === 'factory') {
+                        if (fPO) {
+                            cardContentHTML = `
+                                <div class="flex justify-between items-center gap-2">
+                                    <span class="font-bold text-[15px] text-amber-600 tracking-tight truncate">${fPO}</span>
+                                    <span class="bg-blue-50 text-blue-600 border border-blue-200/70 rounded-full px-2.5 py-0.5 font-semibold text-[10px] flex-shrink-0">${po.date || getFormattedDate()}</span>
+                                </div>
+                                <div class="font-semibold text-xs text-blue-600 mt-1 truncate">${fullWPO}</div>
+                            `;
+                        } else {
+                            cardContentHTML = `
+                                <div class="flex justify-between items-center gap-2">
+                                    <span class="bg-blue-600 text-white font-semibold text-[10px] px-2.5 py-0.5 rounded-full">New PO</span>
+                                    <span class="bg-blue-50 text-blue-600 border border-blue-200/70 rounded-full px-2.5 py-0.5 font-semibold text-[10px] flex-shrink-0">${po.date || getFormattedDate()}</span>
+                                </div>
+                                <div class="font-bold text-xs text-slate-800 mt-1.5 truncate">${fullWPO}</div>
+                            `;
+                        }
+                    } else {
+                        cardContentHTML = `
+                            <div class="flex justify-between items-center gap-2">
+                                <span class="font-bold text-[15px] text-slate-900 tracking-tight truncate">${fullWPO}</span>
+                                <span class="bg-blue-50 text-blue-600 border border-blue-200/70 rounded-full px-2.5 py-0.5 font-semibold text-[10px] flex-shrink-0">${po.date || getFormattedDate()}</span>
+                            </div>
+                            ${fPO ? `<div class="font-mono font-semibold text-[11px] text-amber-600 mt-1">${fPO}</div>` : ''}
+                        `;
+                    }
+
+                    return `
+                        <div onclick="selectPO('${num}')" class="w-full rounded-xl p-3.5 flex flex-col justify-between cursor-pointer transition-all ${isSelected ? 'bg-white border-2 border-blue-500 ring-2 ring-blue-500/10 shadow-sm' : 'bg-white border border-slate-200/80 hover:border-slate-300 hover:shadow-2xs'}">
+                            ${cardContentHTML}
+                            <div class="font-medium text-xs text-slate-500 mt-1.5 truncate">${po.customer || 'Lighthouse cabinetry'}</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function selectPO(num) {
+            activePONum = num;
+            selectedRowSku = null;
+            switchMode(false);
+        }
+
+        /* --- CUSTOMER PRESETS --- */
+        function loadSavedCustomers() {
+            try {
+                const stored = localStorage.getItem('saved_customers_presets');
+                if (stored) {
+                    const parsed = JSON.parse(stored);
+                    CUSTOMER_PRESETS = { ...CUSTOMER_PRESETS, ...parsed };
+                }
+            } catch (e) { }
+            renderCustomerDatalist();
+        }
+
+        function renderCustomerDatalist() {
+            const datalist = document.getElementById('customer-suggestions');
+            if (!datalist) return;
+            datalist.innerHTML = Object.keys(CUSTOMER_PRESETS).map(name => `
+                <option value="${name}"></option>
+            `).join('');
+        }
+
+        function onCustomerInput() {
+            ensureActivePOExists();
+            const val = document.getElementById('cust-name').value.trim();
+            currentPOs[activePONum].customer = val;
+
+            if (CUSTOMER_PRESETS[val]) {
+                currentPOs[activePONum].address = CUSTOMER_PRESETS[val].address;
+                currentPOs[activePONum].phone = CUSTOMER_PRESETS[val].phone;
+                currentPOs[activePONum].email = CUSTOMER_PRESETS[val].email;
+
+                document.getElementById('cust-address').value = CUSTOMER_PRESETS[val].address;
+                document.getElementById('cust-phone').value = CUSTOMER_PRESETS[val].phone;
+                document.getElementById('cust-email').value = CUSTOMER_PRESETS[val].email;
+            }
+            renderSidebar();
+            triggerDebouncedAutoSave();
+        }
+
+        function saveCustomerPreset(name, address, phone, email) {
+            if (!name) return;
+            CUSTOMER_PRESETS[name] = { address, phone, email };
+            try {
+                localStorage.setItem('saved_customers_presets', JSON.stringify(CUSTOMER_PRESETS));
+            } catch (e) { }
+            renderCustomerDatalist();
+        }
+
+        /* --- COLOR PICKER UTILITY --- */
+        function makeColorPicker(containerId, selectedCode, onChange) {
+            const container = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
+            if (!container) return;
+            container.innerHTML = '';
+            container.style.position = 'relative';
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'color-select-wrapper';
+
+            const swatch = document.createElement('div');
+            swatch.className = 'color-swatch';
+
+            const label = document.createElement('span');
+            label.className = 'color-label';
+
+            const chevron = document.createElement('span');
+            chevron.className = 'chevron';
+            chevron.textContent = '▼';
+
+            function updateDisplay(code) {
+                const c = COLORS.find(x => x.code === code) || COLORS[0];
+                swatch.style.background = c.hex;
+                swatch.style.border = c.border ? '1px solid #cbd5e1' : '1px solid transparent';
+                label.textContent = c.code;
+            }
+
+            updateDisplay(selectedCode);
+            wrapper.appendChild(swatch);
+            wrapper.appendChild(label);
+            wrapper.appendChild(chevron);
+
+            const dropdown = document.createElement('div');
+            dropdown.className = 'color-dropdown';
+
+            COLORS.forEach(c => {
+                const opt = document.createElement('div');
+                opt.className = 'color-option' + (c.code === selectedCode ? ' selected' : '');
+
+                const optSwatch = document.createElement('div');
+                optSwatch.className = 'opt-swatch';
+                optSwatch.style.background = c.hex;
+                if (c.border) optSwatch.style.border = '1px solid #cbd5e1';
+
+                const optText = document.createElement('span');
+                optText.textContent = c.label;
+
+                opt.appendChild(optSwatch);
+                opt.appendChild(optText);
+
+                opt.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    dropdown.querySelectorAll('.color-option').forEach(o => o.classList.remove('selected'));
+                    opt.classList.add('selected');
+                    updateDisplay(c.code);
+                    dropdown.classList.remove('open');
+                    onChange(c.code);
+                });
+                dropdown.appendChild(opt);
+            });
+
+            wrapper.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const wasOpen = dropdown.classList.contains('open');
+                document.querySelectorAll('.color-dropdown').forEach(d => d.classList.remove('open'));
+                if (!wasOpen) dropdown.classList.add('open');
+            });
+
+            container.appendChild(wrapper);
+            container.appendChild(dropdown);
+        }
+
+        function renderDefaultColorPicker() {
+            makeColorPicker('defaultColorPickerContainer', defaultColor, (code) => {
+                defaultColor = code;
+            });
+        }
+
+        /* --- CATALOG & PO LOGIC --- */
+        async function loadCatalog() {
+            try {
+                const res = await fetch('./catalog.json');
+                if (res.ok) {
+                    masterCatalog = await res.json();
+                }
+            } catch (e) {
+                console.warn("Catalog file unavailable.");
+            }
+        }
+
+        function findCatalogData(skuStr) {
+            if (!skuStr || !masterCatalog) return null;
+            const cleanTarget = skuStr.toUpperCase().replace(/[\s\-\/\*]/g, '').replace(/KIT$/i, '');
+            let match = null;
+
+            const scan = (obj) => {
+                if (!obj || typeof obj !== 'object' || match) return;
+                if (obj.sku) {
+                    const cleanCandidate = obj.sku.toUpperCase().replace(/[\s\-\/\*]/g, '').replace(/KIT$/i, '');
+                    if (cleanCandidate === cleanTarget) {
+                        match = obj;
+                        return;
+                    }
+                }
+                for (let k in obj) {
+                    if (obj.hasOwnProperty(k)) scan(obj[k]);
+                }
+            };
+
+            scan(masterCatalog);
+            return match;
+        }
+
+        function updateOrderTotalDisplay() {
+            const po = currentPOs[activePONum];
+            const totalEl = document.getElementById('order-total-amount');
+            if (!totalEl) return;
+
+            if (!po || !Array.isArray(po.items)) {
+                totalEl.textContent = '0';
+                return;
+            }
+
+            const total = po.items.reduce((sum, item) => {
+                const price = Number(item.price) || 0;
+                const qty = Number(item.qty) || 0;
+                return sum + (price * qty);
+            }, 0);
+
+            totalEl.textContent = total.toLocaleString();
+        }
+
+        let isSavingPO = false;
+        let isDeletingPO = false;
+        const recentlyDeletedPOs = new Set();
+
+        async function autoSavePO() {
+            await saveCurrentPO(false);
+        }
+
+        let autoSaveTimer = null;
+        function triggerDebouncedAutoSave() {
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = setTimeout(() => {
+                autoSavePO();
+            }, 400);
+        }
+
+        async function createNewPO() {
+            switchMode(false);
+            let newNum;
+            do { newNum = 'PO' + Math.floor(1000 + Math.random() * 9000); } while (currentPOs[newNum]);
+            activePONum = newNum;
+            const searchBox = document.getElementById('search-po-input');
+            if (searchBox) searchBox.value = '';
+            currentPOs[newNum] = {
+                poNumber: newNum,
+                warehousePO: newNum,
+                factoryPO: "VGA" + Math.floor(1000 + Math.random() * 9000),
+                date: getFormattedDate(),
+                customer: "Lighthouse cabinetry",
+                address: CUSTOMER_PRESETS["Lighthouse cabinetry"].address,
+                phone: CUSTOMER_PRESETS["Lighthouse cabinetry"].phone,
+                email: CUSTOMER_PRESETS["Lighthouse cabinetry"].email,
+                invoiceNo: "", portLoading: "", containerNo: "", vessel: "", portDischarge: "", eta: "", bl: "", placeDelivery: "",
+                items: []
+            };
+
+            saveToLocalStorage();
+            await autoSavePO();
+            renderSidebar();
+            renderActivePO();
+        }
+
+        function ensureActivePOExists() {
+            if (Object.keys(currentPOs).length === 0) {
+                currentPOs["PO4561"] = {
+                    poNumber: "PO4561",
+                    warehousePO: "PO4561",
+                    factoryPO: "VGA4343",
+                    date: getFormattedDate(),
+                    customer: "Lighthouse cabinetry",
+                    address: CUSTOMER_PRESETS["Lighthouse cabinetry"].address,
+                    phone: CUSTOMER_PRESETS["Lighthouse cabinetry"].phone,
+                    email: CUSTOMER_PRESETS["Lighthouse cabinetry"].email,
+                    invoiceNo: "HYVXQ1564897", portLoading: "BA RIA-VUNG TAU", containerNo: "CSAF456789563",
+                    vessel: "OOCL LILAC 005E", portDischarge: "EXAMPLE", eta: "Sept, 29, 2026",
+                    bl: "COSU4684948949498", placeDelivery: "EXAMPLE",
+                    items: [
+                        { color: "DW", sku: "VSB24", price: 32, qty: 32, factoryQty: 32, warehouseQty: 32 },
+                        { color: "DW", sku: "VSB24", price: 32, qty: 32, factoryQty: 32, warehouseQty: 32 },
+                        { color: "DW", sku: "VSB24", price: 32, qty: 32, factoryQty: 32, warehouseQty: 32 }
+                    ]
+                };
+                activePONum = "PO4561";
+            }
+            if (!currentPOs[activePONum]) {
+                activePONum = Object.keys(currentPOs)[0];
+            }
+        }
+
+        function handleCatalogSearch(query) {
+            const val = query.toUpperCase().trim();
+            const dropdown = document.getElementById('catalogDropdownPanel');
+            if (!val || !masterCatalog) {
+                dropdown.style.display = 'none';
+                return;
+            }
+
+            let searchMatches = [];
+            const scanItems = (obj) => {
+                if (!obj || typeof obj !== 'object') return;
+                if (obj.sku && obj.sku.toUpperCase().includes(val)) searchMatches.push(obj);
+                for (let key in obj) { if (obj.hasOwnProperty(key)) scanItems(obj[key]); }
+            };
+            scanItems(masterCatalog);
+
+            let expandedMatches = [];
+            let seenSkus = new Set();
+
+            searchMatches.forEach(item => {
+                const rawUpper = item.sku.toUpperCase().trim();
+                const clean = rawUpper.replace(/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)-?/, '');
+                const cleanBase = clean.replace(/[\s\-]*KIT$/i, '').trim();
+                const isKitEligible = /^(V?DB)\d+/i.test(cleanBase) || /^BLS\d+/i.test(cleanBase) || /^VSD/i.test(cleanBase);
+
+                if (!seenSkus.has(rawUpper)) {
+                    seenSkus.add(rawUpper);
+                    expandedMatches.push(item);
+                }
+
+                if (isKitEligible && !clean.endsWith('KIT')) {
+                    const kitSku = `${cleanBase} Kit`;
+                    if (!seenSkus.has(kitSku.toUpperCase())) {
+                        seenSkus.add(kitSku.toUpperCase());
+                        expandedMatches.push({
+                            sku: kitSku,
+                            description: `${item.description || item.name || cleanBase} (Assembly Kit)`,
+                            price: item.price || item.unitPrice || 32
+                        });
+                    }
+                }
+            });
+
+            displayLookupResults(expandedMatches.slice(0, 8));
+        }
+
+        function displayLookupResults(matches) {
+            const dropdown = document.getElementById('catalogDropdownPanel');
+            if (matches.length === 0) {
+                dropdown.innerHTML = '<div class="p-3.5 text-xs text-slate-500 font-medium">No matching catalog SKUs found.</div>';
+                dropdown.style.display = 'flex';
+                return;
+            }
+
+            dropdown.innerHTML = matches.map((item, idx) => `
+                <div class="lookup-panel-row flex items-center justify-between p-2.5 border-b border-slate-100 hover:bg-slate-50 gap-2.5">
+                  <div id="popover-color-picker-${idx}" class="w-24 h-8"></div>
+
+                  <div class="flex-1 text-xs font-bold text-slate-800 truncate" title="${item.description || ''}">
+                    <div class="font-mono">${item.sku}</div>
+                    <div class="text-[11px] font-normal text-slate-400 truncate">${item.description || ''}</div>
+                  </div>
+
+                  <input type="number" class="lookup-row-qty w-14 h-8 text-center border border-slate-200 rounded-lg font-semibold text-xs tabular-nums" value="1" min="1">
+                  
+                  <button class="lookup-commit-btn h-8 px-3 bg-slate-800 text-white rounded-lg font-semibold text-xs hover:bg-slate-900 transition" onclick="commitLookupSelection(this, event, '${String(item.sku).replace(/'/g, "\\'")}',${idx})">+ Add Line</button>
+                </div>
+            `).join('');
+
+            dropdown.style.display = 'flex';
+
+            matches.forEach((item, idx) => {
+                makeColorPicker(`popover-color-picker-${idx}`, defaultColor, (code) => { });
+            });
+        }
+
+        function commitLookupSelection(buttonEl, event, selectedSku, idx) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+
+            const parentRow = buttonEl.closest('.lookup-panel-row');
+            const colorLabelEl = parentRow.querySelector('.color-label');
+            const color = colorLabelEl ? colorLabelEl.textContent : defaultColor;
+
+            if (isAddLabelMode) {
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+                if (!Array.isArray(batch.items)) batch.items = [];
+                const exists = batch.items.some(i => cleanSku(i.sku) === cleanSku(selectedSku));
+                if (!exists) {
+                    batch.items.push({ color, sku: selectedSku, price: 32, qty: 1 });
+                    saveCurrentBatchDebounced();
+                }
+            } else {
+                ensureActivePOExists();
+                const qty = parseInt(parentRow.querySelector('.lookup-row-qty').value) || 1;
+                if (!Array.isArray(currentPOs[activePONum].items)) currentPOs[activePONum].items = [];
+
+                const catData = findCatalogData(selectedSku);
+                const autoPrice = (catData && (catData.price || catData.unitPrice || catData.cost))
+                    ? Number(catData.price || catData.unitPrice || catData.cost)
+                    : 32;
+
+                currentPOs[activePONum].items.push({
+                    color: color,
+                    sku: selectedSku,
+                    price: autoPrice,
+                    qty: qty,
+                    factoryQty: 0,
+                    warehouseQty: 0
+                });
+                autoSavePO();
+            }
+
+            if (isAddLabelMode) renderActiveBatch();
+            else renderActivePO();
+
+            buttonEl.innerText = "Added ✓";
+            buttonEl.style.backgroundColor = "#10b981";
+            setTimeout(() => {
+                buttonEl.innerText = "+ Add Line";
+                buttonEl.style.backgroundColor = "";
+            }, 1000);
+
+            document.getElementById('catalogDropdownPanel').style.display = 'none';
+            document.getElementById('new-sku-input').value = '';
+        }
+
+        function handleSkuInputKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                const dropdown = document.getElementById('catalogDropdownPanel');
+                if (dropdown && dropdown.style.display !== 'none') {
+                    const firstAddBtn = dropdown.querySelector('.lookup-commit-btn');
+                    if (firstAddBtn) {
+                        firstAddBtn.click();
+                        return;
+                    }
+                }
+                addItemRow();
+            }
+        }
+
+        async function loadPOs() {
+            loadFromLocalStorage();
+            loadUIState();
+            try {
+                const res = await fetch('/api/pos');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.pos && typeof data.pos === 'object') {
+                        currentPOs = { ...currentPOs, ...data.pos };
+                    }
+                    if (data && data.labelBatches && typeof data.labelBatches === 'object') {
+                        labelBatches = { ...labelBatches, ...data.labelBatches };
+                    }
+                }
+            } catch (e) {
+                console.warn('Server offline/unavailable, using local storage fallback.');
+            }
+
+            ensureActivePOExists();
+            ensureActiveBatchExists();
+            setUserRole(userRole);
+            switchMode(isAddLabelMode);
+        }
+
+        async function syncLiveCounts() {
+            if (isSavingPO || isDeletingPO) return;
+            try {
+                const res = await fetch('/api/pos');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data || typeof data !== 'object') return;
+
+                if (data.pos) {
+                    Object.keys(data.pos).forEach(k => {
+                        if (recentlyDeletedPOs.has(k)) return;
+                        if (!currentPOs[k]) {
+                            currentPOs[k] = data.pos[k];
+                        } else {
+                            currentPOs[k].tags = data.pos[k].tags || {};
+                            currentPOs[k].receivedTags = data.pos[k].receivedTags || {};
+                        }
+                    });
+                }
+
+                if (data.labelBatches && typeof data.labelBatches === 'object') {
+                    labelBatches = { ...labelBatches, ...data.labelBatches };
+                }
+
+                saveToLocalStorage();
+
+                const activeElem = document.activeElement;
+                const isTyping = activeElem && (activeElem.tagName === 'INPUT' || activeElem.tagName === 'TEXTAREA');
+                const dropdownOpen = document.querySelector('.color-dropdown.open');
+
+                if (!isTyping && !dropdownOpen && !isAppModalOpen) {
+                    if (isAddLabelMode) {
+                        renderActiveBatch();
+                    } else {
+                        renderActivePO();
+                    }
+                    renderSidebar();
+                }
+            } catch (e) { }
+            updateOrderTotalDisplay();
+        }
+
+        setInterval(syncLiveCounts, 1500);
+
+        function renderActivePO() {
+            if (isAddLabelMode) {
+                renderActiveBatch();
+                return;
+            }
+
+            ensureActivePOExists();
+            const po = currentPOs[activePONum];
+            if (!po) return;
+
+            const rawWPO = po.warehousePO || po.poNumber || activePONum;
+            const fPOText = po.factoryPO ? po.factoryPO.trim() : '';
+
+            const headerTitleContainer = document.getElementById('po-header-title-container');
+            if (headerTitleContainer) {
+                if (userRole === 'warehouse') {
+                    headerTitleContainer.innerHTML = `
+                        <input type="text" id="editor-warehouse-po" value="${rawWPO}" placeholder="Order / PO Name"
+                            class="w-48 h-9 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200/90 rounded-xl px-3 font-bold text-[15px] text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" />
+                        ${fPOText ? `<span class="text-lg font-bold tracking-tight text-slate-800 ml-1">${fPOText}</span>` : ''}
+                    `;
+                } else {
+                    headerTitleContainer.innerHTML = `
+                        <input type="text" id="editor-factory-po" value="${fPOText}" placeholder="Factory PO"
+                            class="w-36 h-9 bg-amber-50/70 hover:bg-amber-50 focus:bg-white border border-amber-200/90 rounded-xl px-3 font-mono font-bold text-sm text-amber-700 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 transition" />
+                        <span class="text-lg font-bold tracking-tight text-slate-800 ml-1">${rawWPO}</span>
+                    `;
+                }
+            }
+
+            document.getElementById('cust-name').value = po.customer || 'Lighthouse cabinetry';
+            document.getElementById('cust-address').value = po.address || '';
+            document.getElementById('cust-phone').value = po.phone || '';
+            document.getElementById('cust-email').value = po.email || '';
+
+            document.getElementById('log-invoice').value = po.invoiceNo || '';
+            document.getElementById('log-pol').value = po.portLoading || '';
+            document.getElementById('log-container').value = po.containerNo || '';
+            document.getElementById('log-vessel').value = po.vessel || '';
+            document.getElementById('log-pod').value = po.portDischarge || '';
+            document.getElementById('log-eta').value = po.eta || '';
+            document.getElementById('log-bl').value = po.bl || '';
+            document.getElementById('log-place-delivery').value = po.placeDelivery || '';
+
+            bindInputListeners();
+            renderItemsTable(po.items || []);
+        }
+
+        function renderItemsTable(items) {
+            const tbody = document.getElementById('items-table-body');
+            const headerContainer = document.getElementById('table-header-container');
+            const serialPanel = document.getElementById('serial-number-panel');
+
+            if (isAddLabelMode) {
+                headerContainer.innerHTML = `
+                    <div class="w-full flex gap-4 text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
+                        <div class="flex-1 flex justify-between items-center pr-6">
+                            <span>SKU Code</span>
+                            <span class="mr-14">Count</span>
+                        </div>
+                        <div class="w-72 border-l border-slate-200 pl-4">
+                            <span>Serial Number</span>
+                        </div>
+                    </div>
+                `;
+                serialPanel.classList.remove('hidden');
+                serialPanel.classList.add('flex');
+            } else {
+                headerContainer.innerHTML = `
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
+                            <tr id="table-header-row">
+                                <th class="w-[15%]">Color Code</th>
+                                <th class="w-[25%]">SKU Code</th>
+                                <th class="w-[15%] text-center">Unit Price</th>
+                                <th class="w-[15%] text-center">Quantity</th>
+                                <th class="w-[12%] text-center">Factory QTY</th>
+                                <th class="w-[12%] text-center">Warehouse QTY</th>
+                                <th class="w-[6%] text-right"></th>
+                            </tr>
+                        </thead>
+                    </table>
+                `;
+                serialPanel.classList.add('hidden');
+                serialPanel.classList.remove('flex');
+            }
+
+            if (!items || items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400 text-xs font-medium">No items added yet. ${userRole === 'warehouse' ? 'Search a SKU above or click "+ Add Item Line".' : ''}</td></tr>`;
+                if (isAddLabelMode) { selectedRowSku = null; renderSerialPanelList(); }
+                updateOrderTotalDisplay();
+                return;
+            }
+
+            if (isAddLabelMode) {
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+
+                if (!selectedRowSku && items.length > 0) {
+                    selectedRowSku = items[0].sku;
+                }
+
+                const tags = (batch && batch.tags) ? batch.tags : {};
+
+                tbody.innerHTML = items.map((item, idx) => {
+                    let colorCode = item.color || 'DW';
+                    let skuStr = item.sku || '';
+
+                    const colorMatch = skuStr.match(/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)[\s-]+(.+)$/i);
+                    if (colorMatch) {
+                        colorCode = colorMatch[1].toUpperCase();
+                        skuStr = colorMatch[2].trim();
+                    } else if (item.color) {
+                        colorCode = item.color.toUpperCase().trim();
+                    }
+                    const colorObj = COLORS.find(c => c.code === colorCode) || COLORS[0];
+                    const swatchBg = colorObj.hex;
+                    const borderStyle = colorObj.border ? 'border border-slate-300' : 'border border-transparent';
+
+                    const fullSku = `${colorCode}-${skuStr}`;
+                    const targetVendorPart = `${colorCode}-${skuStr}`.toUpperCase().replace(/[\s\-]/g, "");
+
+                    const count = Object.values(tags).filter(val => {
+                        if (!val) return false;
+                        const tagSkuStr = (typeof val === 'object' ? val.sku : val) || '';
+                        return tagSkuStr.toUpperCase().replace(/[\s\-]/g, "") === targetVendorPart;
+                    }).length;
+
+                    const isSelected = selectedRowSku === item.sku;
+
+                    return `
+                        <tr onclick="selectRowForSerials('${item.sku}')" class="h-12 cursor-pointer transition-colors ${isSelected ? 'bg-blue-50/70 border-l-3 border-blue-500' : 'hover:bg-slate-50/80 border-l-3 border-transparent'}">
+                          <td class="py-2 px-3">
+                            <div class="flex items-center gap-2.5">
+                              <div class="w-3.5 h-3.5 rounded ${borderStyle}" style="background-color: ${swatchBg}"></div>
+                              <span class="font-mono font-bold text-xs text-slate-900">${fullSku}</span>
+                            </div>
+                          </td>
+                          <td class="py-2 text-right pr-3">
+                            <div class="flex items-center justify-end gap-3">
+                              <span class="px-2.5 py-0.5 rounded-full border border-blue-200 text-blue-600 font-bold text-[11px] bg-blue-50 tabular-nums">${count}</span>
+                              <button onclick="event.stopPropagation(); removeItem(${idx})" class="w-8 h-8 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-500 flex items-center justify-center transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                renderSerialPanelList();
+            } else {
+                tbody.innerHTML = items.map((item, idx) => {
+                    const skuCell = (userRole === 'warehouse')
+                        ? `<input type="text" value="${String(item.sku || '').replace(/"/g, '&quot;')}" oninput="updateItem(${idx}, 'sku', this.value)" class="w-44 h-8 bg-white rounded-lg border border-slate-200/90 px-2.5 font-mono font-semibold text-xs text-slate-900 placeholder:text-slate-300 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" placeholder="SKU" />`
+                        : `<span class="font-mono font-semibold text-xs text-slate-900 pl-1">${item.sku || ''}</span>`;
+
+                    const priceCell = (userRole === 'factory')
+                        ? `<div class="flex items-center justify-center"><span class="text-slate-400 font-medium text-xs">\$</span><input type="number" value="${item.price !== undefined && item.price !== null ? item.price : 32}" oninput="updateItem(${idx}, 'price', this.value)" class="w-16 h-8 bg-white rounded-lg border border-slate-200/90 text-center font-semibold text-xs text-slate-900 tabular-nums focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 ml-1 transition" /></div>`
+                        : `<span class="text-slate-700 font-semibold text-xs tabular-nums">\$${item.price !== undefined && item.price !== null ? item.price : 32}</span>`;
+
+                    const qtyCell = (userRole === 'warehouse')
+                        ? `<div class="flex items-center justify-center"><input type="number" value="${item.qty !== undefined && item.qty !== null ? item.qty : 1}" oninput="updateItem(${idx}, 'qty', this.value)" class="w-16 h-8 bg-white rounded-lg border border-slate-200/90 text-center font-semibold text-xs text-slate-900 tabular-nums focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition" /></div>`
+                        : `<span class="text-slate-800 font-semibold text-xs tabular-nums">${item.qty !== undefined && item.qty !== null ? item.qty : 1}</span>`;
+
+                    const deleteBtn = (userRole === 'warehouse')
+                        ? `<button onclick="removeItem(${idx})" class="w-8 h-8 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-500 flex items-center justify-center transition ml-auto">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                           </button>`
+                        : ``;
+
+                    return `
+                        <tr class="h-12 hover:bg-slate-50/70 transition-colors">
+                          <td class="py-2 w-[15%]"><div id="row-color-picker-${idx}" class="w-24 h-8"></div></td>
+                          <td class="py-2 w-[25%]">
+                            <div class="flex items-center gap-2">
+                              <span class="text-slate-300 font-medium">-</span>
+                              ${skuCell}
+                            </div>
+                          </td>
+                          <td class="py-2 w-[15%] text-center">${priceCell}</td>
+                          <td class="py-2 w-[15%] text-center">${qtyCell}</td>
+                          <td class="py-2 w-[12%] text-center font-medium text-xs text-slate-500 tabular-nums">${item.factoryQty || 0}</td>
+                          <td class="py-2 w-[12%] text-center font-medium text-xs text-slate-500 tabular-nums">${item.warehouseQty || 0}</td>
+                          <td class="py-2 w-[6%] text-right">${deleteBtn}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                items.forEach((item, idx) => {
+                    makeColorPicker(`row-color-picker-${idx}`, item.color || defaultColor, (code) => {
+                        if (userRole === 'warehouse') {
+                            updateItem(idx, 'color', code);
+                        }
+                    });
+                });
+            }
+
+            updateOrderTotalDisplay();
+        }
+
+        function selectRowForSerials(sku) {
+            selectedRowSku = sku;
+            if (isAddLabelMode) {
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+                renderItemsTable(batch ? batch.items : []);
+            }
+        }
+
+        function renderSerialPanelList() {
+            const listEl = document.getElementById('serial-number-list');
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+
+            if (!batch || !batch.tags || !selectedRowSku) {
+                listEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">No serial numbers</div>`;
+                return;
+            }
+
+            const targetClean = cleanSku(selectedRowSku);
+            const serials = Object.entries(batch.tags).filter(([t, val]) => {
+                const skuStr = typeof val === 'object' ? val.sku : val;
+                return cleanSku(skuStr) === targetClean;
+            });
+
+            if (serials.length === 0) {
+                listEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">No serial numbers</div>`;
+                return;
+            }
+
+            listEl.innerHTML = serials.map(([tag]) => `
+                <div class="flex items-center justify-between py-2 px-2 rounded-lg border-b border-slate-100 hover:bg-slate-50 transition">
+                    <span class="truncate font-mono text-[11px] text-slate-700">${tag}</span>
+                    <button onclick="unbindDesktopSerial('${tag}')" class="text-slate-400 hover:text-red-500 font-bold p-1 text-xs transition">✕</button>
+                </div>
+            `).join('');
+        }
+
+        async function unbindDesktopSerial(tag) {
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+            if (batch && batch.tags && batch.tags[tag]) {
+                delete batch.tags[tag];
+                saveCurrentBatchDebounced();
+                renderItemsTable(batch.items || []);
+            }
+            try {
+                await fetch('/api/add-label/unbind-tag', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tag, batchId: activeBatchId })
+                });
+            } catch (e) { }
+        }
+
+        function triggerCSVImport() {
+            const fileInput = document.getElementById('import-csv-file-input');
+            if (fileInput) fileInput.click();
+        }
+
+        function parseCSV(text) {
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+            if (lines.length === 0) return [];
+
+            const parseLine = (line) => {
+                const result = [];
+                let current = '';
+                let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const char = line[i];
+                    if (char === '"') {
+                        if (inQuotes && line[i + 1] === '"') {
+                            current += '"';
+                            i++;
+                        } else {
+                            inQuotes = !inQuotes;
+                        }
+                    } else if (char === ',' && !inQuotes) {
+                        result.push(current.trim());
+                        current = '';
+                    } else {
+                        current += char;
+                    }
+                }
+                result.push(current.trim());
+                return result;
+            };
+
+            return lines.map(parseLine);
+        }
+
+        function handleCSVImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            event.target.value = '';
+
+            const reader = new FileReader();
+            reader.onload = async function (e) {
+                const text = e.target.result;
+                const rows = parseCSV(text);
+                if (rows.length === 0) {
+                    await appAlert('Empty CSV File', 'The selected CSV file has no rows to import.', 'warning');
+                    return;
+                }
+
+                const header = rows[0].map(c => c.toLowerCase());
+                let partIdx = 0;
+                let serialIdx = 1;
+                let hasHeader = false;
+
+                header.forEach((col, i) => {
+                    if (['partnumber', 'vendorpartnum', 'sku', 'part', 'item'].includes(col)) {
+                        partIdx = i;
+                        hasHeader = true;
+                    }
+                    if (['serialnumber', 'serial', 'tag', 'barcode', 'tracking-serial number'].includes(col)) {
+                        serialIdx = i;
+                        hasHeader = true;
+                    }
+                });
+
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+                if (!batch) return;
+
+                if (!Array.isArray(batch.items)) batch.items = [];
+                if (!batch.tags || typeof batch.tags !== 'object') batch.tags = {};
+
+                const startRow = hasHeader ? 1 : 0;
+                const seenItemKeys = new Set(batch.items.map(i => `${i.color || defaultColor}-${cleanSku(i.sku)}`));
+                let importedCount = 0;
+
+                for (let i = startRow; i < rows.length; i++) {
+                    const row = rows[i];
+                    if (row.length <= Math.max(partIdx, serialIdx)) continue;
+
+                    const rawPart = row[partIdx].replace(/^["']|["']$/g, '').trim();
+                    const rawSerial = row[serialIdx].replace(/^["']|["']$/g, '').trim();
+
+                    if (!rawPart || !rawSerial) continue;
+
+                    const colorMatch = rawPart.match(/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)[\s-]+(.+)$/i);
+                    const color = colorMatch ? colorMatch[1].toUpperCase() : defaultColor;
+                    const sku = colorMatch ? colorMatch[2].trim() : rawPart;
+
+                    const itemKey = `${color}-${cleanSku(sku)}`;
+                    if (!seenItemKeys.has(itemKey)) {
+                        seenItemKeys.add(itemKey);
+                        batch.items.push({
+                            color: color,
+                            sku: sku,
+                            price: 32,
+                            qty: 1
+                        });
+                    }
+
+                    batch.tags[rawSerial] = { sku: rawPart };
+                    importedCount++;
+                }
+
+                if (!selectedRowSku && batch.items.length > 0) {
+                    selectedRowSku = batch.items[0].sku;
+                }
+
+                saveCurrentBatch();
+                renderActiveBatch();
+                await appAlert(
+                    'Import Complete',
+                    `Imported ${importedCount} serial numbers into batch "${batch.title || activeBatchId}".`,
+                    'success'
+                );
+            };
+
+            reader.readAsText(file);
+        }
+
+        async function exportFishbowlCSV() {
+            ensureActiveBatchExists();
+            const batch = labelBatches[activeBatchId];
+            if (!batch) {
+                await appAlert('Nothing to Export', 'No active batch was found to export.', 'warning');
+                return;
+            }
+
+            const activeItems = batch.items || [];
+            const tagsMap = batch.tags || {};
+
+            if (activeItems.length === 0 && Object.keys(tagsMap).length === 0) {
+                await appAlert('Nothing to Export', 'No items or serial numbers were found in this batch.', 'warning');
+                return;
+            }
+
+            const batchTitle = (batch.title || activeBatchId || "Receiving_Batch").trim();
+
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            const exportDate = `${year}-${month}-${day}`;
+
+            function getFullSku(item) {
+                const color = (item.color || 'DW').trim().toUpperCase();
+                let sku = (item.sku || '').trim();
+                const prefixMatch = sku.match(/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)[\s-]+(.+)$/i);
+                if (prefixMatch) return `${prefixMatch[1].toUpperCase()}-${prefixMatch[2].trim()}`;
+                return `${color}-${sku}`;
+            }
+
+            const skuGroups = new Map();
+
+            activeItems.forEach(item => {
+                const fullSku = getFullSku(item);
+                const normKey = fullSku.toUpperCase().replace(/[\s\-]/g, '');
+
+                if (!skuGroups.has(normKey)) {
+                    skuGroups.set(normKey, {
+                        fullSku: fullSku,
+                        serials: [],
+                        lineIds: new Set()
+                    });
+                }
+                if (item.id) skuGroups.get(normKey).lineIds.add(item.id);
+            });
+
+            Object.entries(tagsMap).forEach(([tag, val]) => {
+                if (!val) return;
+                const cleanTag = tag.trim().toUpperCase();
+                const tagLineId = typeof val === 'object' ? val.lineId : null;
+                const tagSkuRaw = (typeof val === 'object' ? val.sku : val) || '';
+                const tagSkuNorm = tagSkuRaw.toUpperCase().replace(/[\s\-]/g, '');
+
+                let matchedGroup = null;
+
+                if (tagLineId) {
+                    for (const group of skuGroups.values()) {
+                        if (group.lineIds.has(tagLineId)) {
+                            matchedGroup = group;
+                            break;
+                        }
+                    }
+                }
+
+                if (!matchedGroup && tagSkuNorm) {
+                    matchedGroup = skuGroups.get(tagSkuNorm);
+                    if (!matchedGroup) {
+                        for (const [key, group] of skuGroups.entries()) {
+                            if (cleanSku(key) === cleanSku(tagSkuNorm)) {
+                                matchedGroup = group;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!matchedGroup && tagSkuRaw) {
+                    const dynamicKey = tagSkuNorm;
+                    skuGroups.set(dynamicKey, {
+                        fullSku: tagSkuRaw,
+                        serials: [],
+                        lineIds: new Set()
+                    });
+                    matchedGroup = skuGroups.get(dynamicKey);
+                }
+
+                if (matchedGroup && !matchedGroup.serials.includes(cleanTag)) {
+                    matchedGroup.serials.push(cleanTag);
+                }
+            });
+
+            const headers = [
+                "PONum",
+                "POLineNum",
+                "VendorPartNum",
+                "PartNum",
+                "PartDesc",
+                "UPC",
+                "Qty",
+                "UOM",
+                "DateScheduled",
+                "Date",
+                "Tracking-Lot Number",
+                "Tracking-Revision Level",
+                "Tracking-Expiration Date",
+                "Tracking-Serial Number"
+            ];
+
+            const csvRows = [headers.join(",")];
+            let lineNum = 1;
+
+            skuGroups.forEach(group => {
+                const totalQty = group.serials.length;
+                if (totalQty === 0) return;
+
+                const itemRow = [
+                    `"${batchTitle}"`,
+                    lineNum++,
+                    `"${group.fullSku}"`,
+                    `"${group.fullSku}"`,
+                    `"${group.fullSku}"`,
+                    "",
+                    totalQty,
+                    "ea",
+                    exportDate,
+                    "",
+                    "N",
+                    "N",
+                    "N",
+                    "Y"
+                ];
+                csvRows.push(itemRow.join(","));
+
+                group.serials.forEach(serial => {
+                    csvRows.push(`${serial},,,,,,,,,,,,,`);
+                });
+            });
+
+            if (csvRows.length === 1) {
+                await appAlert('Nothing to Export', 'No scanned serial numbers were found in this batch.', 'warning');
+                return;
+            }
+
+            const csvContent = csvRows.join("\r\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            const exportFileName = batchTitle.replace(/[^\w\-]/g, '_');
+            link.setAttribute("download", `${exportFileName}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function bindInputListeners() {
+            const mappings = [
+                ['cust-address', 'address'],
+                ['cust-phone', 'phone'],
+                ['cust-email', 'email'],
+                ['log-invoice', 'invoiceNo'],
+                ['log-pol', 'portLoading'],
+                ['log-container', 'containerNo'],
+                ['log-vessel', 'vessel'],
+                ['log-pod', 'portDischarge'],
+                ['log-eta', 'eta'],
+                ['log-bl', 'bl'],
+                ['log-place-delivery', 'placeDelivery']
+            ];
+
+            mappings.forEach(([elemId, key]) => {
+                const el = document.getElementById(elemId);
+                if (el) {
+                    el.oninput = () => {
+                        ensureActivePOExists();
+                        currentPOs[activePONum][key] = el.value;
+                        triggerDebouncedAutoSave();
+                    };
+                }
+            });
+
+            const wPOEl = document.getElementById('editor-warehouse-po');
+            if (wPOEl) {
+                wPOEl.oninput = () => {
+                    ensureActivePOExists();
+                    currentPOs[activePONum].warehousePO = wPOEl.value.trim();
+                    renderSidebar();
+                    triggerDebouncedAutoSave();
+                };
+                wPOEl.onblur = () => {
+                    clearTimeout(autoSaveTimer);
+                    autoSavePO();
+                };
+            }
+
+            const fPOEl = document.getElementById('editor-factory-po');
+            if (fPOEl) {
+                fPOEl.oninput = () => {
+                    ensureActivePOExists();
+                    currentPOs[activePONum].factoryPO = fPOEl.value.trim();
+                    renderSidebar();
+                    triggerDebouncedAutoSave();
+                };
+            }
+        }
+
+        function updateItem(idx, key, val) {
+            ensureActivePOExists();
+            if (currentPOs[activePONum].items[idx]) {
+                currentPOs[activePONum].items[idx][key] = (key === 'price' || key === 'qty') ? Number(val) : val;
+
+                if (key === 'sku' && val) {
+                    const catData = findCatalogData(val);
+                    if (catData && (catData.price || catData.unitPrice || catData.cost)) {
+                        currentPOs[activePONum].items[idx].price = Number(catData.price || catData.unitPrice || catData.cost);
+                    }
+                }
+            }
+            updateOrderTotalDisplay();
+            triggerDebouncedAutoSave();
+        }
+
+        function addItemRow() {
+            const inputEl = document.getElementById('new-sku-input');
+            const sku = inputEl ? inputEl.value.trim() : '';
+
+            if (isAddLabelMode) {
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+                if (!Array.isArray(batch.items)) batch.items = [];
+                if (sku) {
+                    const exists = batch.items.some(i => cleanSku(i.sku) === cleanSku(sku));
+                    if (!exists) {
+                        batch.items.push({ color: defaultColor, sku, price: 32, qty: 1 });
+                        saveCurrentBatchDebounced();
+                    }
+                    inputEl.value = '';
+                    const dropdown = document.getElementById('catalogDropdownPanel');
+                    if (dropdown) dropdown.style.display = 'none';
+                }
+                renderItemsTable(batch.items);
+                return;
+            }
+
+            ensureActivePOExists();
+            if (!Array.isArray(currentPOs[activePONum].items)) {
+                currentPOs[activePONum].items = [];
+            }
+
+            if (sku) {
+                const catData = findCatalogData(sku);
+                const autoPrice = (catData && (catData.price || catData.unitPrice || catData.cost))
+                    ? Number(catData.price || catData.unitPrice || catData.cost)
+                    : 32;
+
+                currentPOs[activePONum].items.push({
+                    color: defaultColor,
+                    sku: sku,
+                    price: autoPrice,
+                    qty: 1,
+                    factoryQty: 0,
+                    warehouseQty: 0
+                });
+
+                inputEl.value = '';
+                const dropdown = document.getElementById('catalogDropdownPanel');
+                if (dropdown) dropdown.style.display = 'none';
+            } else {
+                currentPOs[activePONum].items.push({
+                    color: defaultColor,
+                    sku: '',
+                    price: 32,
+                    qty: 1,
+                    factoryQty: 0,
+                    warehouseQty: 0
+                });
+            }
+
+            renderItemsTable(currentPOs[activePONum].items);
+            autoSavePO();
+        }
+
+        function removeItem(idx) {
+            if (isAddLabelMode) {
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+                const removed = batch.items[idx];
+                if (removed && removed.sku === selectedRowSku) selectedRowSku = null;
+                batch.items.splice(idx, 1);
+                saveCurrentBatchDebounced();
+                renderItemsTable(batch.items);
+                return;
+            }
+
+            ensureActivePOExists();
+            currentPOs[activePONum].items.splice(idx, 1);
+            renderItemsTable(currentPOs[activePONum].items);
+            autoSavePO();
+        }
+
+        function clearAllItems() {
+            if (isAddLabelMode) {
+                ensureActiveBatchExists();
+                const batch = labelBatches[activeBatchId];
+                batch.items = [];
+                selectedRowSku = null;
+                saveCurrentBatchDebounced();
+                renderItemsTable([]);
+                return;
+            }
+
+            ensureActivePOExists();
+            currentPOs[activePONum].items = [];
+            renderItemsTable(currentPOs[activePONum].items);
+            autoSavePO();
+        }
+
+        async function printPOCSV() {
+            ensureActivePOExists();
+
+            try {
+                const res = await fetch('/api/pos');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.pos && data.pos[activePONum]) {
+                        currentPOs[activePONum] = data.pos[activePONum];
+                    }
+                }
+            } catch (e) {
+                console.warn("Using cached PO data for CSV export.");
+            }
+
+            const po = currentPOs[activePONum];
+            if (!po || !Array.isArray(po.items) || po.items.length === 0) {
+                await appAlert('Nothing to Export', 'Add at least one SKU item line before exporting CSV.', 'warning');
+                return;
+            }
+
+            const headers = [
+                "PONum",
+                "Fulfill",
+                "VendorPartNum",
+                "Qty",
+                "Location",
+                "Date",
+                "ShippingTrackingNumber",
+                "ShippingPackageCount",
+                "ShippingCarrier",
+                "ShippingCarrierService",
+                "Tracking-Lot Number",
+                "Tracking-Revision Level",
+                "Tracking-Expiration Date",
+                "Tracking-Serial Number"
+            ];
+
+            const csvRows = [headers.join(",")];
+            const cleanPONum = (po.warehousePO || po.poNumber || activePONum).replace(/\D/g, "");
+
+            const today = new Date();
+            const dateStr = `${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`;
+
+            function getScannedTagsForItem(item) {
+                const colorCode = (item.color || "DW").toUpperCase().trim();
+                const skuCode = (item.sku || "").toUpperCase().trim();
+                const vendorPartNum = skuCode ? `${colorCode}-${skuCode}` : colorCode;
+                const cleanVendor = vendorPartNum.replace(/[\s\-]/g, "");
+                const cleanSku = skuCode.replace(/[\s\-]/g, "");
+
+                function extractList(val) {
+                    if (!val) return [];
+                    if (Array.isArray(val)) {
+                        return val.map(v => (typeof v === 'object' && v !== null ? (v.tag || v.barcode || v.serial || String(v)) : String(v)));
+                    }
+                    if (typeof val === 'object') return Object.keys(val);
+                    if (typeof val === 'string') return [val];
+                    return [];
+                }
+
+                if (item.scannedTags || item.tags || item.receivedTags || item.serials) {
+                    const itemTags = extractList(item.scannedTags || item.tags || item.receivedTags || item.serials);
+                    if (itemTags.length > 0) return itemTags;
+                }
+
+                const sources = [po.receivedTags, po.tags, po.scannedTags, po.serials].filter(Boolean);
+
+                for (let dict of sources) {
+                    for (let key in dict) {
+                        const cleanKey = key.toUpperCase().trim().replace(/[\s\-]/g, "");
+                        if (cleanKey === cleanVendor || cleanKey === cleanSku || key === vendorPartNum || key === skuCode) {
+                            const tags = extractList(dict[key]);
+                            if (tags.length > 0) return tags;
+                        }
+                    }
+
+                    if (typeof dict === 'object' && !Array.isArray(dict)) {
+                        const matchedTags = [];
+                        for (let tagBar in dict) {
+                            const val = dict[tagBar];
+                            let targetSku = "";
+                            if (typeof val === 'string') targetSku = val;
+                            else if (typeof val === 'object' && val !== null) targetSku = val.sku || val.vendorPartNum || val.part || "";
+
+                            const cleanTarget = targetSku.toUpperCase().trim().replace(/[\s\-]/g, "");
+                            if (cleanTarget && (cleanTarget === cleanVendor || cleanTarget === cleanSku)) {
+                                matchedTags.push(tagBar);
+                            }
+                        }
+                        if (matchedTags.length > 0) return matchedTags;
+                    }
+
+                    if (Array.isArray(dict)) {
+                        const matchedTags = [];
+                        dict.forEach(entry => {
+                            if (typeof entry === 'object' && entry !== null) {
+                                const entrySku = (entry.sku || entry.vendorPartNum || entry.part || "").toUpperCase().trim().replace(/[\s\-]/g, "");
+                                if (entrySku === cleanVendor || entrySku === cleanSku) {
+                                    if (entry.tag || entry.barcode || entry.serial) {
+                                        matchedTags.push(entry.tag || entry.barcode || entry.serial);
+                                    }
+                                }
+                            }
+                        });
+                        if (matchedTags.length > 0) return matchedTags;
+                    }
+                }
+
+                return [];
+            }
+
+            po.items.forEach((item, itemIndex) => {
+                const colorCode = item.color || "DW";
+                const skuCode = item.sku || "";
+                const vendorPartNum = skuCode ? `${colorCode}-${skuCode}` : colorCode;
+                const qty = parseInt(item.qty, 10) || 0;
+                const location = item.location || "";
+
+                const summaryRow = [
+                    cleanPONum,
+                    "TRUE",
+                    `"${vendorPartNum}"`,
+                    qty,
+                    `"${location}"`,
+                    dateStr,
+                    "", "", "", "", "", "", "", ""
+                ];
+                csvRows.push(summaryRow.join(","));
+
+                const scannedTags = getScannedTagsForItem(item);
+
+                if (scannedTags.length > 0) {
+                    scannedTags.forEach(tag => {
+                        const serialRow = [
+                            `"${tag}"`,
+                            "", "", "", "", "", "", "", "", "", "", "", "", ""
+                        ];
+                        csvRows.push(serialRow.join(","));
+                    });
+                } else {
+                    for (let i = 1; i <= qty; i++) {
+                        const serialIndex = String((itemIndex + 1) * 1000 + i).padStart(11, "0");
+                        const serialRow = [
+                            `AABBCCDDEE${serialIndex}`,
+                            "", "", "", "", "", "", "", "", "", "", "", "", ""
+                        ];
+                        csvRows.push(serialRow.join(","));
+                    }
+                }
+            });
+
+            const csvContent = csvRows.join("\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+            link.href = url;
+            link.setAttribute("download", `${po.warehousePO || po.poNumber || activePONum}_export.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function flashSaveButtonText() {
+            const btn = document.getElementById('btn-save-po');
+            if (!btn) return;
+            btn.textContent = 'SAVED ✓';
+            clearTimeout(btn._resetTimer);
+            btn._resetTimer = setTimeout(() => {
+                btn.textContent = 'SAVE';
+            }, 1200);
+        }
+
+        async function saveCurrentPO(isManual = false) {
+            if (isSavingPO) return;
+            isSavingPO = true;
+
+            try {
+                ensureActivePOExists();
+                const wPOEl = document.getElementById('editor-warehouse-po');
+                const fPOEl = document.getElementById('editor-factory-po');
+
+                const inputWPO = wPOEl ? wPOEl.value.trim() : (currentPOs[activePONum].warehousePO || activePONum);
+                const inputFPO = fPOEl ? fPOEl.value.trim() : (currentPOs[activePONum].factoryPO || '');
+
+                if (userRole === 'factory' && fPOEl) {
+                    currentPOs[activePONum].factoryPO = inputFPO;
+                }
+
+                if (!inputWPO) {
+                    if (isManual) await appAlert('Missing Order Name', 'Order / PO Name cannot be empty.', 'warning');
+                    return;
+                }
+
+                const fullWPO = inputWPO;
+
+                if (fullWPO !== activePONum) {
+                    if (currentPOs[fullWPO]) {
+                        if (isManual) {
+                            await appAlert('Duplicate Name', `Order "${fullWPO}" already exists. Please enter a unique name.`, 'warning');
+                            if (wPOEl) wPOEl.value = activePONum;
+                        }
+                        return;
+                    }
+
+                    try {
+                        await fetch(`/api/pos/${encodeURIComponent(activePONum)}`, { method: 'DELETE' });
+                    } catch (e) { }
+
+                    const poData = currentPOs[activePONum];
+                    delete currentPOs[activePONum];
+
+                    activePONum = fullWPO;
+                    poData.poNumber = fullWPO;
+                    poData.warehousePO = fullWPO;
+                    currentPOs[activePONum] = poData;
+                }
+
+                const po = currentPOs[activePONum];
+                po.poNumber = activePONum;
+                po.warehousePO = activePONum;
+                po.factoryPO = inputFPO;
+                po.customer = document.getElementById('cust-name').value.trim();
+                po.address = document.getElementById('cust-address').value.trim();
+                po.phone = document.getElementById('cust-phone').value.trim();
+                po.email = document.getElementById('cust-email').value.trim();
+
+                po.invoiceNo = document.getElementById('log-invoice').value;
+                po.portLoading = document.getElementById('log-pol').value;
+                po.containerNo = document.getElementById('log-container').value;
+                po.vessel = document.getElementById('log-vessel').value;
+                po.portDischarge = document.getElementById('log-pod').value;
+                po.eta = document.getElementById('log-eta').value;
+                po.bl = document.getElementById('log-bl').value;
+                po.placeDelivery = document.getElementById('log-place-delivery').value;
+
+                if (po.customer) {
+                    saveCustomerPreset(po.customer, po.address, po.phone, po.email);
+                }
+
+                saveToLocalStorage();
+                renderSidebar();
+
+                try {
+                    await fetch('/api/pos/save', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(po)
+                    });
+                } catch (e) {
+                    console.warn("Auto-save preserved in local storage.");
+                }
+
+                flashSaveButtonText();
+            } finally {
+                isSavingPO = false;
+            }
+        }
+
+        async function deleteCurrentPO() {
+            const targetKey = activePONum;
+            const po = currentPOs[targetKey];
+            const displayName = po ? (po.warehousePO || po.poNumber || targetKey) : targetKey;
+
+            const confirmed = await appConfirm(
+                'Delete Order',
+                `Are you sure you want to delete "${displayName}"? This action cannot be undone.`,
+                'Delete',
+                'danger'
+            );
+            if (!confirmed) return;
+
+            clearTimeout(autoSaveTimer);
+            isDeletingPO = true;
+            recentlyDeletedPOs.add(targetKey);
+            if (po && po.poNumber) recentlyDeletedPOs.add(po.poNumber);
+            if (po && po.warehousePO) recentlyDeletedPOs.add(po.warehousePO);
+
+            try {
+                delete currentPOs[targetKey];
+                saveToLocalStorage();
+
+                const keys = Object.keys(currentPOs);
+                if (keys.length > 0) {
+                    activePONum = keys[0];
+                    renderSidebar();
+                    renderActivePO();
+                } else {
+                    await createNewPO();
+                }
+
+                await fetch(`/api/pos/${encodeURIComponent(targetKey)}`, { method: 'DELETE' });
+                if (po && po.poNumber && po.poNumber !== targetKey) {
+                    await fetch(`/api/pos/${encodeURIComponent(po.poNumber)}`, { method: 'DELETE' });
+                }
+            } catch (e) {
+                console.warn("Delete synced locally:", e);
+            } finally {
+                isDeletingPO = false;
+                setTimeout(() => recentlyDeletedPOs.clear(), 5000);
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.search-input-wrapper')) {
+                const dropdown = document.getElementById('catalogDropdownPanel');
+                if (dropdown) dropdown.style.display = 'none';
+            }
+            if (!e.target.closest('.color-select-wrapper') && !e.target.closest('.color-dropdown')) {
+                document.querySelectorAll('.color-dropdown').forEach(d => d.classList.remove('open'));
+            }
+        });
+
+        loadSavedCustomers();
+        renderDefaultColorPicker();
+        loadCatalog();
+        loadPOs();
+    </script>
+</body>
+
+</html>

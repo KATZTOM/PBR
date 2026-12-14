@@ -1,0 +1,2726 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>US Warehouse Receiving & Add Label</title>
+  <link rel="icon" type="image/png" href="tablogo.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #F8F9FA;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .card-blue {
+      background-color: #F0F7FF;
+      border: 2px solid #3B82F6;
+    }
+
+    .card-green {
+      background-color: #F0FDF4;
+      border: 2px solid #22C55E;
+    }
+
+    .card-red {
+      background-color: #FEF2F2;
+      border: 2px solid #EF4444;
+    }
+
+    @keyframes verticalRollOutIn {
+      0% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+
+      45% {
+        transform: translateY(-110%);
+        opacity: 0;
+      }
+
+      50% {
+        transform: translateY(110%);
+        opacity: 0;
+      }
+
+      100% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes tagPopFromBottom {
+      0% {
+        opacity: 0;
+        transform: translateY(35px) scale(0.95);
+      }
+
+      70% {
+        transform: translateY(-2px) scale(1.01);
+      }
+
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes rollText {
+      0% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+
+      40% {
+        transform: translateY(-100%);
+        opacity: 0;
+      }
+
+      41% {
+        transform: translateY(100%);
+        opacity: 0;
+      }
+
+      100% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: scale(0.98);
+      }
+
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    @keyframes popBounce {
+      0% {
+        transform: scale(1);
+      }
+
+      50% {
+        transform: scale(1.12);
+      }
+
+      100% {
+        transform: scale(1);
+      }
+    }
+
+    @keyframes errorShake {
+
+      0%,
+      100% {
+        transform: translateX(0);
+      }
+
+      20%,
+      60% {
+        transform: translateX(-4px);
+      }
+
+      40%,
+      80% {
+        transform: translateX(4px);
+      }
+    }
+
+    .animate-roll-shuffle {
+      animation: verticalRollOutIn 0.28s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    .animate-tag-pop {
+      animation: tagPopFromBottom 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    .animate-roll {
+      animation: rollText 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.18s ease-out forwards;
+    }
+
+    .animate-pop {
+      animation: popBounce 0.22s ease-out;
+    }
+
+    @keyframes sheetUp {
+      from {
+        transform: translateY(40px);
+        opacity: 0
+      }
+
+      to {
+        transform: none;
+        opacity: 1
+      }
+    }
+
+    .sku-sheet {
+      animation: sheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .animate-shake {
+      animation: errorShake 0.35s ease-in-out;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+
+<body class="text-gray-900 select-none h-[100dvh] w-screen overflow-hidden flex flex-col">
+
+  <!-- HARDWARE SCAN INPUT LISTENER (REQUIRED FOR BARCODE & RFID) -->
+  <input type="text" id="rfid-listener" inputmode="none" autocomplete="off"
+    class="opacity-0 fixed top-0 left-0 w-1 h-1 pointer-events-none" />
+
+  <!-- SCAN / NETWORK STATUS PILL (Error & Sync Popups) -->
+  <div id="scan-status"
+    class="fixed top-14 left-1/2 -translate-x-1/2 z-40 hidden px-3 py-1.5 rounded-full text-xs font-bold shadow-lg pointer-events-none">
+  </div>
+
+  <!-- LIVE RFID HARDWARE ACTIVITY HUD (Top-Right Green Radar) -->
+  <div id="rfid-active-hud"
+    class="fixed top-2.5 right-3 z-50 flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border shadow-sm transition-all duration-150 bg-slate-100 text-slate-400 border-slate-200 pointer-events-none">
+    <span id="rfid-ping-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+    <span id="rfid-status-text">RFID IDLE</span>
+  </div>
+
+  <!-- TOP 3-TAB NAVIGATION BAR -->
+  <div class="flex border-b border-gray-200 bg-white flex-shrink-0 z-30 shadow-sm">
+    <button id="tab-nav-receiving" onclick="switchTopTab('receiving')"
+      class="w-1/3 py-3.5 font-bold text-sm text-center border-b-2 border-blue-600 text-blue-600 transition-all">Receiving</button>
+    <button id="tab-nav-addlabel" onclick="switchTopTab('addlabel')"
+      class="w-1/3 py-3.5 font-bold text-sm text-center border-b-2 border-transparent text-gray-400 hover:text-gray-600 transition-all">Add
+      label</button>
+    <button id="tab-nav-stockcheck" onclick="switchTopTab('stockcheck')"
+      class="w-1/3 py-3.5 font-bold text-sm text-center border-b-2 border-transparent text-gray-400 hover:text-gray-600 transition-all">Stock
+      check</button>
+  </div>
+
+  <!-- SCREEN 1: RECEIVING PO LIST -->
+  <div id="screen-po-list"
+    class="flex-1 min-h-0 flex flex-col max-w-md w-full mx-auto p-3 overflow-hidden animate-fade-in">
+    <div class="relative mb-2.5 flex-shrink-0">
+      <input type="text" id="search-po-input" oninput="filterPOList(this.value)" placeholder="Search order ..."
+        class="w-full h-10 bg-white rounded-xl border border-gray-200 px-4 font-medium text-sm text-gray-700 focus:outline-none focus:border-blue-500 shadow-sm" />
+    </div>
+    <div id="po-list-container"
+      class="flex-1 min-h-0 overflow-y-auto custom-scroll divide-y divide-gray-200 bg-white rounded-xl shadow-sm border border-gray-100">
+    </div>
+  </div>
+
+  <!-- SCREEN 2: STANDALONE ADD LABEL MODE -->
+  <div id="screen-add-label"
+    class="flex-1 min-h-0 flex flex-col max-w-md w-full mx-auto p-3 overflow-hidden hidden animate-fade-in">
+
+    <!-- SUB-VIEW A: BATCH LIST -->
+    <div id="add-label-batch-list-view" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div class="relative mb-2.5 flex-shrink-0">
+        <input type="text" id="search-batch-input" oninput="filterBatchList(this.value)" placeholder="Search"
+          class="w-full h-11 bg-white rounded-xl border border-gray-200 px-4 font-medium text-sm text-gray-700 focus:outline-none focus:border-blue-500 shadow-sm" />
+      </div>
+      <div id="add-label-batch-list-container"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll divide-y divide-gray-200 bg-white rounded-xl shadow-sm border border-gray-100">
+      </div>
+    </div>
+
+    <!-- SUB-VIEW B: BATCH SKU WORKSPACE -->
+    <div id="add-label-batch-detail-view" class="flex-1 min-h-0 flex flex-col overflow-hidden hidden">
+      <div class="flex items-center gap-2 mb-2.5 flex-shrink-0">
+        <button onclick="closeBatchDetail()"
+          class="p-1 -ml-1 text-gray-800 hover:bg-gray-100 rounded-lg active:scale-90 transition-all">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </button>
+        <span class="font-bold text-xl text-slate-900 tracking-tight" id="add-label-batch-title">L1</span>
+      </div>
+
+      <div id="add-label-input-bar" class="space-y-1.5 flex-shrink-0 mb-3">
+        <span class="font-bold text-xs text-slate-900 block">Search & Select SKU / Part:</span>
+        <div class="flex items-center gap-2 w-full">
+          <!-- Color Select Box with Swatch -->
+          <div
+            class="relative w-[110px] shrink-0 h-11 rounded-xl border border-gray-300 bg-white flex items-center px-2.5 gap-2">
+            <div id="add-label-color-swatch" class="w-4 h-4 rounded shrink-0 bg-white border border-gray-300"></div>
+            <select id="add-label-color-select" onchange="updateAddLabelColorSwatch(this.value)"
+              class="w-full bg-transparent font-bold text-sm text-slate-900 outline-none appearance-none cursor-pointer pr-4">
+              <option value="DW">DW</option>
+              <option value="SC">SC</option>
+              <option value="GS">GS</option>
+              <option value="BS">BS</option>
+              <option value="SMS">SMS</option>
+              <option value="SJ">SJ</option>
+              <option value="FLW">FLW</option>
+              <option value="CBOX">CBOX</option>
+            </select>
+            <svg class="w-3.5 h-3 text-gray-400 absolute right-2.5 pointer-events-none" fill="none"
+              stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <!-- SKU Search Input & Search Button -->
+          <div
+            class="flex-1 min-w-0 h-11 rounded-xl border border-gray-300 bg-white flex items-center p-1 focus-within:border-blue-500 shadow-sm">
+            <input type="text" id="add-label-sku-input" placeholder="P3093-A" onkeydown="handleSkuInputKeyDown(event)"
+              oninput="handleSkuInputChange(this.value)"
+              class="flex-1 min-w-0 w-full bg-transparent px-2 font-bold text-sm text-gray-900 outline-none" />
+            <button onclick="handleSearchSku()"
+              class="shrink-0 h-full px-4 bg-[#0066CC] text-white font-bold text-xs rounded-lg hover:bg-blue-700 active:scale-95 transition-all shadow-sm">
+              Search
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Item rows & Search results -->
+      <div id="add-label-summary-view"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll divide-y divide-gray-100 bg-white rounded-xl shadow-sm border border-gray-100">
+      </div>
+    </div>
+
+    <!-- SUB-VIEW C: SKU DETAIL (serial scanning) -->
+    <div id="add-label-detail-view" class="flex-1 min-h-0 flex flex-col overflow-hidden hidden">
+      <div class="flex items-center gap-2 mb-2 flex-shrink-0">
+        <button onclick="closeAddLabelSkuDetail()" aria-label="Back"
+          class="p-1 -ml-1 text-gray-800 hover:bg-gray-100 rounded-lg active:scale-90 transition-all">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- READ-ONLY SKU CARD (Clicking opens the Edit Modal) -->
+      <div class="space-y-1.5 flex-shrink-0 mb-3">
+        <span class="font-bold text-xs text-slate-800 block">Search & Select SKU / Part:</span>
+        <div onclick="openEditSkuModal()"
+          class="w-full h-12 bg-white rounded-xl border border-slate-300 hover:border-blue-500 active:scale-[0.99] transition-all px-3 flex items-center justify-between cursor-pointer shadow-sm group">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div id="add-label-detail-display-swatch" class="w-4 h-4 rounded shrink-0 bg-white border border-gray-300">
+            </div>
+            <span id="add-label-detail-display-sku" class="font-bold text-sm text-slate-900 truncate">DW -
+              P3093-A</span>
+          </div>
+          <div
+            class="flex items-center gap-1.5 text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-1 rounded-md group-hover:bg-blue-100 transition">
+            <span>Change</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+          </div>
+        </div>
+        <div id="add-label-detail-desc-text" class="text-[11px] text-gray-500 font-normal truncate pt-0.5">Desc: Cabinet
+          Component P3093-A</div>
+      </div>
+
+      <!-- Scanned Serials List -->
+      <div id="add-label-serials-list"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll divide-y divide-gray-100 bg-white rounded-xl shadow-sm border border-gray-100 p-2">
+      </div>
+
+      <!-- Bottom Confirmation Buttons -->
+      <div class="pt-2.5 pb-1 flex gap-2.5 flex-shrink-0">
+        <button onclick="closeAddLabelSkuDetail()"
+          class="w-1/2 py-3 bg-[#E6F0FA] text-[#0066CC] font-bold rounded-xl text-sm hover:bg-blue-100 active:scale-95 transition-all shadow-sm">Confirm</button>
+        <button onclick="clearActiveSkuSerials()"
+          class="w-1/2 py-3 bg-[#FEE2E2] text-[#EF4444] font-bold rounded-xl text-sm hover:bg-red-100 active:scale-95 transition-all shadow-sm">Clear
+          serial number</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SKU CHANGE SHEET (bottom sheet on phones/PDAs, centered card on wide screens) -->
+  <div id="edit-sku-modal"
+    class="fixed inset-0 z-50 hidden flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] animate-fade-in"
+    onclick="handleModalBackdrop(event)">
+    <div class="sku-sheet bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[92vh]">
+      <div class="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200 sm:hidden"></div>
+
+      <!-- Header -->
+      <div class="px-5 pt-3 pb-2 flex items-start justify-between">
+        <div>
+          <h3 class="font-extrabold text-lg text-slate-900 leading-tight">Change SKU</h3>
+          <p class="text-xs text-slate-400 font-medium">Nothing is saved until you press Confirm.</p>
+        </div>
+        <button type="button" onclick="closeEditSkuModal(false)" aria-label="Close without saving"
+          class="text-slate-400 hover:text-slate-600 p-2 -mr-2 rounded-xl hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="px-5 pb-4 space-y-4 overflow-y-auto">
+        <!-- Current SKU (read-only reference) -->
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5">
+          <div class="min-w-0">
+            <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">Current</div>
+            <div class="flex items-center gap-2 mt-0.5">
+              <div id="modal-orig-swatch" class="w-4 h-4 rounded shrink-0 bg-white border border-gray-300"></div>
+              <span id="modal-orig-text" class="font-extrabold text-sm text-slate-800 truncate">DW - P3093-A</span>
+            </div>
+          </div>
+          <span id="modal-serial-pill"
+            class="shrink-0 text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2.5 py-1">0
+            serials</span>
+        </div>
+
+        <!-- Color chips -->
+        <div>
+          <label class="font-bold text-xs text-slate-700 block mb-2">Color</label>
+          <div id="modal-color-grid" class="grid grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- SKU input -->
+        <div>
+          <label for="modal-sku-input" class="font-bold text-xs text-slate-700 block mb-2">SKU / Part code</label>
+          <input type="text" id="modal-sku-input" placeholder="e.g. P3093-A" inputmode="text"
+            autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"
+            maxlength="40" oninput="handleModalSkuInput(this.value)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+            class="w-full h-12 rounded-2xl border-2 border-slate-200 bg-white px-4 font-extrabold text-base text-slate-900 uppercase outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition" />
+        </div>
+
+        <!-- Before -> After -->
+        <div id="modal-diff" class="hidden items-center gap-2 text-xs">
+          <span id="modal-diff-old" class="font-bold text-slate-400 line-through truncate"></span>
+          <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+          <span id="modal-diff-new"
+            class="font-extrabold text-blue-700 bg-blue-50 border border-blue-100 rounded-lg px-2 py-0.5 truncate"></span>
+        </div>
+
+        <!-- Error / warning message -->
+        <div id="modal-msg" class="hidden rounded-2xl px-3.5 py-2.5 text-xs font-semibold leading-snug"></div>
+      </div>
+
+      <!-- Actions -->
+      <div class="px-5 pt-3 pb-5 border-t border-slate-100 flex gap-2.5">
+        <button type="button" onclick="closeEditSkuModal(false)"
+          class="flex-1 py-3 bg-slate-100 text-slate-700 font-bold rounded-2xl text-sm hover:bg-slate-200 active:scale-95 transition-all">Close</button>
+        <button type="button" id="modal-confirm-btn" onclick="closeEditSkuModal(true)"
+          class="flex-[1.4] py-3 bg-[#0066CC] text-white font-bold rounded-2xl text-sm hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-stock-check"
+    class="flex-1 min-h-0 flex flex-col max-w-md w-full mx-auto overflow-hidden hidden animate-fade-in">
+
+    <!-- LIST VIEW -->
+    <div id="stock-list-view" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div class="px-3 pt-3 pb-2 flex-shrink-0">
+        <div class="relative">
+          <input type="text" id="stock-search-input" placeholder="Search SKU..." autocomplete="off"
+            autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done"
+            oninput="onStockSearchInput(this.value)" onkeydown="stockSearchKeydown(event)"
+            class="w-full h-11 rounded-xl border-2 border-slate-200 bg-slate-50 pl-3.5 pr-10 text-sm font-semibold text-slate-900 uppercase placeholder:normal-case placeholder:font-semibold placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white transition" />
+          <button id="stock-search-clear" type="button" onclick="clearStockSearch()" aria-label="Clear search"
+            class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 active:scale-90 font-bold">✕</button>
+        </div>
+        <div id="stock-filter-hint"
+          class="hidden mt-2 text-[11px] leading-snug font-semibold text-blue-700 bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1.5">
+        </div>
+      </div>
+
+      <div
+        class="bg-[#EBF0F5] px-4 py-2 flex justify-between text-xs font-bold text-slate-700 border-y border-gray-200 flex-shrink-0">
+        <span class="w-8/12">SKU & Description</span>
+        <span class="w-4/12 text-right">Count</span>
+      </div>
+
+      <div id="stock-check-rows"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll divide-y divide-gray-100 bg-[#F8F9FA]">
+        <div class="p-8 text-center text-xs text-gray-400 italic">Scan RFID tags around the warehouse to begin stock
+          check</div>
+      </div>
+
+      <div class="p-3 bg-[#F8F9FA] flex-shrink-0">
+        <button id="stock-clear-btn" onclick="requestClearStock('all')"
+          class="w-full py-3 bg-[#FEE2E2] text-[#EF4444] font-bold rounded-xl text-sm active:scale-95 transition-all shadow-sm">Clear
+          Count</button>
+      </div>
+    </div>
+
+    <!-- DETAIL VIEW: serial numbers of one SKU -->
+    <div id="stock-detail-view" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div class="px-3 pt-3 pb-2 flex items-center gap-2 flex-shrink-0">
+        <button onclick="closeStockSku()" aria-label="Back"
+          class="p-1 -ml-1 text-gray-800 hover:bg-gray-100 rounded-lg active:scale-90 transition-all">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </button>
+        <div class="min-w-0 flex-1">
+          <div id="stock-detail-title" class="font-extrabold text-slate-900 text-base truncate"></div>
+          <div id="stock-detail-sub" class="text-[11px] text-slate-400 font-semibold"></div>
+        </div>
+      </div>
+      <div id="stock-detail-list"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll mx-3 bg-white rounded-xl shadow-sm border border-gray-100">
+      </div>
+      <div class="p-3 flex-shrink-0">
+        <button id="stock-detail-clear-btn" onclick="requestClearStock('sku')"
+          class="w-full py-3 bg-[#FEE2E2] text-[#EF4444] font-bold rounded-xl text-sm active:scale-95 transition-all shadow-sm">Clear
+          Count</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN PO WORKSPACE (RECEIVING DETAIL) -->
+  <div id="screen-po-workspace" class="flex-1 min-h-0 flex flex-col max-w-md w-full mx-auto p-3 overflow-hidden hidden">
+    <div class="flex-shrink-0 space-y-2.5 pb-2 border-b border-gray-100">
+      <div class="flex items-start gap-3">
+        <button id="header-back-btn" onclick="handleHeaderBack()"
+          class="p-1 -ml-1 text-gray-700 hover:bg-gray-100 rounded-lg active:scale-90 transition-all mt-0.5">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div>
+          <div id="workspace-po-subhead" class="text-xs font-semibold text-gray-400 leading-none mb-1 hidden">PO1568
+          </div>
+          <h1 id="workspace-title" class="text-xl font-bold text-gray-700 tracking-tight leading-tight">PO1568</h1>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div id="card-blue-box" class="card-blue p-3 rounded-2xl text-center overflow-hidden">
+          <div id="blue-card-inner" class="w-full">
+            <div id="blue-card-label" class="text-xs text-gray-500 font-medium">Item Total</div>
+            <div class="h-8 overflow-hidden relative mt-0.5">
+              <div id="blue-card-num" class="text-2xl font-extrabold text-blue-600">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="card-green-box" class="card-green p-3 rounded-2xl text-center overflow-hidden transition-all">
+          <div id="green-card-inner" class="w-full">
+            <div id="green-card-label" class="text-xs text-gray-500 font-medium">Total Received</div>
+            <div class="h-8 overflow-hidden relative mt-0.5">
+              <div id="green-card-num" class="text-2xl font-extrabold text-emerald-600">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-sku-summary" class="flex-1 min-h-0 flex flex-col pt-2 overflow-hidden">
+      <div class="flex justify-between text-xs font-bold text-gray-500 px-1 pb-1.5 flex-shrink-0">
+        <span class="w-7/12">SKU & Description</span>
+        <span class="w-2/12 text-center">Qty</span>
+        <span class="w-3/12 text-right">Count</span>
+      </div>
+      <div id="sku-summary-rows"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll pr-0.5 divide-y divide-gray-100 bg-white rounded-xl shadow-sm border border-gray-100">
+      </div>
+    </div>
+
+    <div id="view-sku-tags" class="flex-1 min-h-0 flex flex-col pt-2 pb-16 overflow-hidden hidden">
+      <div id="scanned-tags-list"
+        class="flex-1 min-h-0 overflow-y-auto custom-scroll pr-0.5 divide-y divide-gray-100 bg-white rounded-xl shadow-sm border border-gray-100">
+      </div>
+
+      <div
+        class="fixed bottom-0 left-0 right-0 p-3 bg-white/95 backdrop-blur-md border-t border-gray-200 z-20 flex gap-2.5 shadow-lg">
+        <div class="max-w-md w-full mx-auto flex gap-2.5">
+          <button onclick="handleHeaderBack()"
+            class="w-1/2 py-2.5 bg-blue-50 text-blue-600 font-bold rounded-xl text-sm hover:bg-blue-100 active:scale-95 transition-all shadow-sm">Add
+            label to sku</button>
+          <button onclick="clearCurrentSkuTags()"
+            class="w-1/2 py-2.5 bg-red-50 text-red-600 font-bold rounded-xl text-sm hover:bg-red-100 active:scale-95 transition-all shadow-sm">Clear
+            Count</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let posData = {};
+    let labelBatches = {};
+    let activeBatchId = "";
+    let activeLineId = "";
+    let activePOKey = "";
+    let activeSkuKey = "";
+    let activeSkuQty = 0;
+    let currentMode = "po";
+    let receivingScreen = "list";
+    let activeTopTab = "receiving";
+    let stockCheckScanned = {};
+    let stockCheckTags = new Set();    // O(1) tag uniqueness check
+    let stockSkuCounts = new Map();    // SKU -> Live Count
+    let stockSkuSerials = new Map();   // SKU -> Array of serial tags
+    let savesInFlight = 0, saveEpoch = 0;
+    let activeAddLabelSku = "";
+    let currentSkuSearchQuery = "";
+
+    const RCV_CACHE_KEY = 'warehouse_rcv_cache_v1';
+    const RCV_UI_KEY = 'warehouse_rcv_ui_state_v1';
+    const RCV_QUEUE_KEY = 'warehouse_rcv_scan_queue_v1';
+    let receiveQueue = [];
+    let receiveWorkerRunning = false;
+
+    function loadWarehouseLocal() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(RCV_CACHE_KEY) || 'null');
+        if (cached) {
+          if (cached.posData) posData = cached.posData;
+          if (cached.labelBatches) labelBatches = cached.labelBatches;
+          if (cached.stockCheckScanned) {
+            stockCheckScanned = cached.stockCheckScanned;
+            Object.entries(stockCheckScanned).forEach(([tag, sku]) => {
+              stockCheckTags.add(tag);
+              stockSkuCounts.set(sku, (stockSkuCounts.get(sku) || 0) + 1);
+              if (!stockSkuSerials.has(sku)) stockSkuSerials.set(sku, []);
+              stockSkuSerials.get(sku).push(tag);
+            });
+          }
+        }
+        receiveQueue = JSON.parse(localStorage.getItem(RCV_QUEUE_KEY) || '[]') || [];
+        const ui = JSON.parse(localStorage.getItem(RCV_UI_KEY) || 'null');
+        if (ui) {
+          activeTopTab = ui.activeTopTab || 'receiving';
+          receivingScreen = ui.receivingScreen || 'list';
+          activePOKey = ui.activePOKey || '';
+          currentMode = ui.currentMode || 'po';
+          activeSkuKey = ui.activeSkuKey || '';
+          activeSkuQty = ui.activeSkuQty || 0;
+          activeBatchId = ui.activeBatchId || '';
+          activeLineId = ui.activeLineId || '';
+          stockDetailSku = ui.stockDetailSku || null;
+          stockSearchTerm = ui.stockSearchTerm || '';
+        }
+      } catch (e) { }
+    }
+
+    function saveWarehouseCache() {
+      try {
+        localStorage.setItem(RCV_CACHE_KEY, JSON.stringify({
+          posData,
+          labelBatches,
+          stockCheckScanned
+        }));
+      } catch (e) { }
+    }
+
+    function saveWarehouseUIState() {
+      try {
+        localStorage.setItem(RCV_UI_KEY, JSON.stringify({
+          activeTopTab,
+          receivingScreen,
+          activePOKey,
+          currentMode,
+          activeSkuKey,
+          activeSkuQty,
+          activeBatchId,
+          activeLineId,
+          stockDetailSku,
+          stockSearchTerm
+        }));
+      } catch (e) { }
+    }
+
+    function persistReceiveQueue() {
+      try {
+        localStorage.setItem(RCV_QUEUE_KEY, JSON.stringify(receiveQueue));
+      } catch (e) { }
+    }
+
+    const cleanSku = (str) => (str || '').toUpperCase().trim().replace(/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)[\s-]+/i, '');
+
+    const COLOR_SWATCHES = {
+      'DW': 'bg-white border border-gray-300',
+      'SC': 'bg-[#fff8e5] border border-gray-300',
+      'GS': 'bg-[#979aa7]',
+      'BS': 'bg-[#1553a3]',
+      'SMS': 'bg-[#b08668]',
+      'SJ': 'bg-[#27282a]',
+      'FLW': 'bg-[#2D926F]',
+      'CBOX': 'bg-[#2D926F]'
+    };
+
+    // =====================================================
+    //  PERSISTENT QUEUES (INITIALIZED EARLY)
+    // =====================================================
+    const LINE_QUEUE_KEY = 'addlabel_line_queue_v1';
+    let lineQueue = [];
+    let lineWorkerRunning = false;
+    (function loadLineQueue() {
+      try { lineQueue = JSON.parse(localStorage.getItem(LINE_QUEUE_KEY) || '[]') || []; } catch (e) { lineQueue = []; }
+    })();
+    function persistLineQueue() {
+      try { localStorage.setItem(LINE_QUEUE_KEY, JSON.stringify(lineQueue)); } catch (e) { }
+    }
+
+    const SCAN_GAP_MS = 250;
+    const SCAN_QUEUE_KEY = 'addlabel_scan_queue_v1';
+    let scanQueue = [];
+    let scanWorkerRunning = false;
+    let scanMsgTimer = null;
+    let netOk = true;
+    (function loadScanQueue() {
+      try { scanQueue = JSON.parse(localStorage.getItem(SCAN_QUEUE_KEY) || '[]') || []; } catch (e) { scanQueue = []; }
+    })();
+    function persistScanQueue() {
+      try { localStorage.setItem(SCAN_QUEUE_KEY, JSON.stringify(scanQueue)); } catch (e) { }
+    }
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const isTagPending = (tag) => scanQueue.some(q => q.tag === tag);
+
+    // =====================================================
+    //  HIGH-SPEED O(1) SKU LOOKUP INDEX
+    // =====================================================
+    let tagLookupIndex = new Map();
+
+    function rebuildTagLookupIndex() {
+      tagLookupIndex.clear();
+
+      // 1. Index all PO tags (Tier 2)
+      Object.values(posData || {}).forEach(po => {
+        const pTags = po.tags || {};
+        Object.entries(pTags).forEach(([tag, val]) => {
+          const s = typeof val === 'object' ? val.sku : val;
+          if (s) tagLookupIndex.set(tag.toUpperCase().trim(), s);
+        });
+      });
+
+      // 2. Index all Batch tags (Tier 1 - higher priority)
+      Object.values(labelBatches || {}).forEach(batch => {
+        const bTags = batch.tags || {};
+        Object.entries(bTags).forEach(([tag, val]) => {
+          const s = typeof val === 'object' ? val.sku : val;
+          if (s) tagLookupIndex.set(tag.toUpperCase().trim(), s);
+        });
+      });
+    }
+
+    function resolveTagSkuFast(tag) {
+      const cleanTag = tag.toUpperCase().trim();
+      const matched = tagLookupIndex.get(cleanTag);
+      if (matched) return { sku: matched, known: true };
+
+      if (/^(DW|SC|GS|BS|SMS|SJ|CDSH|FLW|CBOX)/i.test(cleanTag)) {
+        return { sku: cleanTag, known: true };
+      }
+      return { sku: `TAG-${cleanTag.slice(-6)}`, known: false };
+    }
+
+    function updateAddLabelColorSwatch(color) {
+      const swatchEl = document.getElementById('add-label-color-swatch');
+      if (swatchEl) {
+        swatchEl.className = `w-4 h-4 rounded shrink-0 ${COLOR_SWATCHES[(color || 'DW').toUpperCase()] || 'bg-white border border-gray-300'}`;
+      }
+    }
+
+    function updateDetailColorSwatch(color) {
+      const swatchEl = document.getElementById('add-label-detail-color-swatch');
+      if (swatchEl) {
+        swatchEl.className = `w-4 h-4 rounded shrink-0 ${COLOR_SWATCHES[(color || 'DW').toUpperCase()] || 'bg-white border border-gray-300'}`;
+      }
+    }
+
+    function updateDetailDesc(val) {
+      const descEl = document.getElementById('add-label-detail-desc-text');
+      if (descEl) {
+        descEl.innerText = val ? `Desc: Cabinet Component ${val}` : `Desc: Cabinet Component P3093-A`;
+      }
+    }
+
+    function resolvePOKey(key) {
+      if (!key) return null;
+      if (posData[key]) return key;
+      const upper = key.toUpperCase().trim();
+      if (posData[upper]) return upper;
+      const withPO = upper.startsWith('PO') ? upper : 'PO' + upper;
+      if (posData[withPO]) return withPO;
+      const stripped = upper.replace(/^PO/i, '');
+      if (posData[stripped]) return stripped;
+      return key;
+    }
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playSuccessBeep() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 1046;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.12);
+      osc.stop(audioCtx.currentTime + 0.12);
+    }
+
+    function playErrorBuzz() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 280;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.35);
+      osc.stop(audioCtx.currentTime + 0.35);
+    }
+
+    function reapplyPendingLines() {
+      lineQueue.forEach(job => {
+        const b = labelBatches[job.batchId];
+        if (!b) return;
+        if (!Array.isArray(b.items)) b.items = [];
+        if (job.type === 'ADD') {
+          if (!b.items.some(i => i.id === job.line.id)) {
+            b.items.push({ ...job.line });
+          }
+        } else if (job.type === 'DELETE') {
+          b.items = b.items.filter(i => i.id !== job.lineId);
+        }
+      });
+    }
+
+    function reapplyPendingScans() {
+      scanQueue.forEach(q => {
+        const b = labelBatches[q.batchId];
+        if (!b) return;
+        if (!b.tags) b.tags = {};
+        if (!b.tags[q.tag]) b.tags[q.tag] = { sku: q.sku, lineId: q.lineId };
+      });
+    }
+
+    function parseAndMergeLabelBatches(data) {
+      parseAndMergeLabelBatchesRaw(data);
+      reapplyPendingLines();
+      reapplyPendingScans();
+    }
+
+    function parseAndMergeLabelBatchesRaw(data) {
+      if (!data || typeof data !== 'object') return;
+      let rawBatches = data.labelBatches || data.batches || (data.addLabel && (data.addLabel.batches || data.addLabel.labelBatches));
+
+      if (!rawBatches && data.addLabel) {
+        if (!labelBatches["L1"]) {
+          labelBatches["L1"] = { id: "L1", title: "L1", date: "Aug.16.2026 2:03 p.m.", items: [], tags: {} };
+        }
+        if (data.addLabel.items) labelBatches["L1"].items = data.addLabel.items;
+        if (data.addLabel.tags) labelBatches["L1"].tags = data.addLabel.tags;
+        rebuildTagLookupIndex();
+        return;
+      }
+
+      if (!rawBatches) return;
+
+      if (Array.isArray(rawBatches)) {
+        rawBatches.forEach(b => {
+          if (b && (b.id || b.title || b.name)) {
+            const id = b.id || b.title || b.name;
+            labelBatches[id] = { ...labelBatches[id], ...b, title: b.title || b.name || id };
+          }
+        });
+      } else if (typeof rawBatches === 'object') {
+        Object.entries(rawBatches).forEach(([id, b]) => {
+          if (b && typeof b === 'object') {
+            const batchId = b.id || id;
+            labelBatches[batchId] = { ...labelBatches[batchId], ...b, id: batchId, title: b.title || b.name || batchId };
+          }
+        });
+      }
+      rebuildTagLookupIndex();
+    }
+
+    function rollUpdate(elementId, newText) {
+      const el = document.getElementById(elementId);
+      if (!el || el.innerText === String(newText)) return;
+      el.classList.remove('animate-roll');
+      void el.offsetWidth;
+      el.classList.add('animate-roll');
+      setTimeout(() => { el.innerText = newText; }, 100);
+    }
+
+    function triggerAnimation(elementId, animClass) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      el.classList.remove('animate-pop', 'animate-shake');
+      void el.offsetWidth;
+      el.classList.add(animClass);
+    }
+
+    function setGreenCardState(isRed) {
+      const box = document.getElementById('card-green-box');
+      const num = document.getElementById('green-card-num');
+
+      if (isRed) {
+        box.className = "card-red p-3 rounded-2xl text-center overflow-hidden transition-all";
+        num.className = "text-2xl font-extrabold text-red-600";
+      } else {
+        box.className = "card-green p-3 rounded-2xl text-center overflow-hidden transition-all";
+        num.className = "text-2xl font-extrabold text-emerald-600";
+      }
+    }
+
+    function rollShuffleCardText(leftLabel, leftVal, rightLabel, rightVal, isRightCardRed = false) {
+      const blueInner = document.getElementById('blue-card-inner');
+      const greenInner = document.getElementById('green-card-inner');
+
+      blueInner.classList.remove('animate-roll-shuffle');
+      greenInner.classList.remove('animate-roll-shuffle');
+      void blueInner.offsetWidth;
+      void greenInner.offsetWidth;
+
+      blueInner.classList.add('animate-roll-shuffle');
+      greenInner.classList.add('animate-roll-shuffle');
+
+      setTimeout(() => {
+        document.getElementById('blue-card-label').innerText = leftLabel;
+        document.getElementById('blue-card-num').innerText = leftVal;
+        document.getElementById('green-card-label').innerText = rightLabel;
+        document.getElementById('green-card-num').innerText = rightVal;
+        setGreenCardState(isRightCardRed);
+      }, 130);
+    }
+
+    function switchTopTab(tab) {
+      activeTopTab = tab;
+      saveWarehouseUIState();
+      const btnReceiving = document.getElementById('tab-nav-receiving');
+      const btnAddLabel = document.getElementById('tab-nav-addlabel');
+      const btnStock = document.getElementById('tab-nav-stockcheck');
+
+      const tabs = [
+        { id: 'receiving', el: btnReceiving, screen: 'screen-po-list' },
+        { id: 'addlabel', el: btnAddLabel, screen: 'screen-add-label' },
+        { id: 'stockcheck', el: btnStock, screen: 'screen-stock-check' }
+      ];
+
+      tabs.forEach(t => {
+        if (t.id === tab) {
+          t.el.className = "w-1/3 py-3.5 font-bold text-sm text-center border-b-2 border-blue-600 text-blue-600 transition-all";
+          document.getElementById(t.screen).classList.remove('hidden');
+        } else {
+          t.el.className = "w-1/3 py-3.5 font-bold text-sm text-center border-b-2 border-transparent text-gray-400 hover:text-gray-600 transition-all";
+          document.getElementById(t.screen).classList.add('hidden');
+        }
+      });
+
+      document.getElementById('screen-po-workspace').classList.add('hidden');
+
+      if (tab === 'addlabel') {
+        fetchAddLabel();
+      } else if (tab === 'stockcheck') {
+        renderStockCheckRows();
+      }
+    }
+
+    async function fetchPOs() {
+      const epoch = saveEpoch;
+      try {
+        const timestamp = Date.now();
+        const res = await fetch('/api/pos?_t=' + timestamp, { cache: 'no-store' });
+        if (savesInFlight > 0 || epoch !== saveEpoch) return;
+        if (res.ok) {
+          const data = await res.json();
+          posData = data.pos || {};
+          parseAndMergeLabelBatches(data);
+        }
+      } catch (e) { }
+      renderPOList();
+      if (activeTopTab === 'addlabel') renderBatchList();
+      if (activeTopTab === 'stockcheck') renderStockCheckRows();
+    }
+
+    async function fetchAddLabel() {
+      const timestamp = Date.now();
+      const endpoints = ['/api/add-label?_t=' + timestamp, '/api/pos?_t=' + timestamp];
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            parseAndMergeLabelBatches(data);
+          }
+        } catch (e) { }
+      }
+      renderBatchList();
+    }
+
+    function filterPOList(query) {
+      const term = query.toLowerCase().trim();
+      const entries = Object.entries(posData).filter(([num, po]) => {
+        const rawWPO = po.warehousePO || po.poNumber || num || '';
+        const displayWPO = rawWPO.toLowerCase().startsWith('po') ? rawWPO.toLowerCase() : 'po' + rawWPO.toLowerCase();
+        const cust = (po.customer || '').toLowerCase();
+        return displayWPO.includes(term) || cust.includes(term);
+      });
+      renderPOList(entries);
+    }
+
+    function renderPOList(entries = Object.entries(posData)) {
+      const container = document.getElementById('po-list-container');
+      if (entries.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">No matching purchase orders</div>`;
+        return;
+      }
+
+      container.innerHTML = entries.map(([num, po]) => {
+        const rawWPO = po.warehousePO || po.poNumber || num;
+        const displayWPO = rawWPO.toUpperCase().startsWith('PO') ? rawWPO : 'PO' + rawWPO;
+        return `
+          <div onclick="openPODetail('${num}')" class="p-3.5 flex justify-between items-center cursor-pointer hover:bg-gray-50 active:bg-gray-100 active:scale-[0.99] transition-all border-b">
+            <div>
+              <div class="font-extrabold text-gray-900 text-base">${displayWPO}</div>
+              <div class="text-xs text-gray-400 font-medium">${po.customer || 'Lighthouse Cabinetry'}</div>
+            </div>
+            <span class="text-xs font-bold text-blue-600 border border-blue-200 bg-blue-50 px-2.5 py-0.5 rounded-full">${po.date || 'Aug.25.2026'}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function openPODetail(poNum) {
+      const realKey = resolvePOKey(poNum) || poNum;
+      activePOKey = realKey;
+      currentMode = "po";
+      receivingScreen = "workspace";
+      activeSkuKey = "";
+      saveWarehouseUIState();
+
+      document.getElementById('view-sku-tags').classList.add('hidden');
+      document.getElementById('view-sku-summary').classList.remove('hidden');
+      document.getElementById('screen-po-list').classList.add('hidden');
+      document.getElementById('screen-po-workspace').classList.remove('hidden');
+
+      await fetchPOs();
+
+      const po = posData[activePOKey] || posData[resolvePOKey(activePOKey)];
+      if (!po) return;
+
+      document.getElementById('workspace-po-subhead').classList.add('hidden');
+      const titleEl = document.getElementById('workspace-title');
+      const rawWPO = po.warehousePO || po.poNumber || activePOKey;
+      titleEl.innerText = rawWPO.toUpperCase().startsWith('PO') ? rawWPO : 'PO' + rawWPO;
+      titleEl.className = "text-xl font-extrabold text-gray-800 tracking-tight leading-tight";
+
+      let totalItems = 0;
+      (po.items || []).forEach(i => totalItems += Number(i.qty || 0));
+
+      const tagMap = po.receivedTags || {};
+      const totalScanned = Object.keys(tagMap).length;
+      let poHasMismatch = Object.values(tagMap).some(v => typeof v === 'object' && v.isMismatch);
+
+      rollShuffleCardText("Item Total", totalItems, "Total Received", totalScanned, poHasMismatch);
+      renderPOSummaryRows();
+    }
+
+    function renderPOSummaryRows() {
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      const po = posData[realKey];
+      if (!po) return;
+
+      const tagMap = po.receivedTags || {};
+      let unboundCount = 0;
+
+      const rows = (po.items || []).map(item => {
+        const color = item.color || '';
+        let itemSkuRaw = item.sku || '';
+        let fullSku = (color && !itemSkuRaw.toUpperCase().startsWith(color.toUpperCase() + '-')) ? `${color}-${itemSkuRaw}` : itemSkuRaw;
+        const targetClean = cleanSku(itemSkuRaw);
+
+        let count = 0;
+        let hasMismatch = false;
+
+        Object.values(tagMap).forEach(val => {
+          if (!val) return;
+          const skuStr = typeof val === 'object' ? val.sku : val;
+          const isErr = typeof val === 'object' ? Boolean(val.isMismatch) : false;
+
+          if (cleanSku(skuStr) === targetClean) {
+            count++;
+            if (isErr) hasMismatch = true;
+          }
+        });
+
+        let countColorClass = "text-gray-800";
+        if (hasMismatch || count > item.qty) {
+          countColorClass = "text-red-600 font-extrabold";
+        } else if (count === item.qty && count > 0) {
+          countColorClass = "text-emerald-600 font-extrabold";
+        } else if (count > 0) {
+          countColorClass = "text-blue-600 font-extrabold";
+        }
+
+        return `
+          <div onclick="openSkuBinding('${fullSku}', ${item.qty})" class="py-3 px-3 flex justify-between items-center cursor-pointer hover:bg-gray-50 active:scale-[0.98] transition-all border-b">
+            <div class="w-7/12">
+              <div class="font-bold text-gray-900 text-sm">${fullSku}</div>
+              <div class="text-xs text-gray-400 truncate">Cabinet Part</div>
+            </div>
+            <div class="w-2/12 text-center font-bold text-gray-800 text-sm">${item.qty}</div>
+            <div class="w-3/12 text-right font-extrabold ${countColorClass} text-base">${count}</div>
+          </div>
+        `;
+      });
+
+      Object.values(tagMap).forEach(val => {
+        if (!val) return;
+        const skuStr = typeof val === 'object' ? val.sku : val;
+        const isErr = typeof val === 'object' ? Boolean(val.isMismatch) : false;
+        if (skuStr === "UNBOUND" || isErr) unboundCount++;
+      });
+
+      if (unboundCount > 0) {
+        rows.push(`
+          <div onclick="openSkuBinding('UNBOUND', 0)" class="py-3 px-3 flex justify-between items-center cursor-pointer bg-red-50/60 hover:bg-red-100/60 active:scale-[0.98] transition-all border-b border-red-100">
+            <div class="w-7/12">
+              <div class="font-bold text-red-600 text-sm">UNBOUND / MISMATCH</div>
+              <div class="text-xs text-red-400 truncate">Not registered at Vietnam factory</div>
+            </div>
+            <div class="w-2/12 text-center font-bold text-red-400 text-sm">-</div>
+            <div class="w-3/12 text-right font-extrabold text-red-600 text-base">${unboundCount}</div>
+          </div>
+        `);
+      }
+
+      document.getElementById('sku-summary-rows').innerHTML = rows.join('');
+    }
+
+    function openSkuBinding(fullSku, targetQty) {
+      activeSkuKey = fullSku;
+      activeSkuQty = targetQty;
+      currentMode = "sku";
+      receivingScreen = "workspace";
+      saveWarehouseUIState();
+
+      const subhead = document.getElementById('workspace-po-subhead');
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      const po = posData[realKey];
+      const rawWPO = po ? (po.warehousePO || po.poNumber || activePOKey) : activePOKey;
+      subhead.innerText = rawWPO.toUpperCase().startsWith('PO') ? rawWPO : 'PO' + rawWPO;
+      subhead.classList.remove('hidden');
+
+      const titleEl = document.getElementById('workspace-title');
+      titleEl.innerText = fullSku;
+      titleEl.className = "text-xl font-bold text-gray-700 tracking-tight leading-tight";
+
+      const tagMap = po?.receivedTags || {};
+      const targetClean = cleanSku(activeSkuKey);
+
+      let matchingCount = 0;
+      let hasMismatch = false;
+
+      Object.values(tagMap).forEach(val => {
+        if (!val) return;
+        const skuStr = typeof val === 'object' ? val.sku : val;
+        const isErr = typeof val === 'object' ? Boolean(val.isMismatch) : false;
+
+        if (cleanSku(skuStr) === targetClean) {
+          matchingCount++;
+          if (isErr) hasMismatch = true;
+        }
+      });
+
+      rollShuffleCardText("Order quantity", targetQty, "Count", matchingCount, hasMismatch);
+      renderTagsList(true);
+
+      document.getElementById('view-sku-summary').classList.add('hidden');
+      document.getElementById('view-sku-tags').classList.remove('hidden');
+    }
+
+    function renderTagsList(animateAll = false) {
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      const tagMap = posData[realKey]?.receivedTags || {};
+      const targetClean = cleanSku(activeSkuKey);
+
+      const matching = Object.entries(tagMap).filter(([t, val]) => {
+        if (!val) return false;
+        const skuStr = typeof val === 'object' ? val.sku : val;
+        return cleanSku(skuStr) === targetClean;
+      }).map(([t, val]) => ({
+        epc: t,
+        isMismatch: typeof val === 'object' ? Boolean(val.isMismatch) : false
+      }));
+
+      const hasMismatch = matching.some(m => m.isMismatch);
+      setGreenCardState(hasMismatch);
+      rollUpdate('green-card-num', matching.length);
+
+      const container = document.getElementById('scanned-tags-list');
+
+      if (matching.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">Pull scanner trigger to read RFID tags</div>`;
+        return;
+      }
+
+      container.innerHTML = matching.slice().reverse().map((item, idx) => {
+        const bgClass = item.isMismatch ? 'bg-red-100/70 text-red-600 font-semibold' : 'text-gray-700';
+        return `
+          <div class="py-2.5 px-3 flex justify-between items-center text-xs font-mono border-b ${bgClass} ${animateAll || idx === 0 ? 'animate-tag-pop' : ''}">
+            <span>${item.epc}</span>
+            <button onclick="deleteSingleTag('${item.epc}')" class="text-gray-400 hover:text-red-500 font-bold p-1 active:scale-90 transition-transform">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function deleteSingleTag(tag) {
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      if (!realKey) return;
+      try {
+        const res = await fetch('/api/warehouse/delete-tag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ poNumber: realKey, tag })
+        });
+        const data = await res.json();
+        if (data.success && data.po) posData[realKey] = data.po;
+        await fetchPOs();
+        triggerAnimation('card-green-box', 'animate-pop');
+        renderTagsList();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function clearCurrentSkuTags() {
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      if (!realKey || !activeSkuKey) return;
+      try {
+        const res = await fetch('/api/warehouse/clear-sku-tags', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ poNumber: realKey, sku: activeSkuKey })
+        });
+        const data = await res.json();
+        if (data.success && data.po) posData[realKey] = data.po;
+        await fetchPOs();
+        triggerAnimation('card-green-box', 'animate-pop');
+        renderTagsList();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function handleHeaderBack() {
+      if (currentMode === 'sku') {
+        openPODetail(activePOKey);
+      } else {
+        receivingScreen = "list";
+        activePOKey = "";
+        activeSkuKey = "";
+        saveWarehouseUIState();
+        document.getElementById('screen-po-workspace').classList.add('hidden');
+        document.getElementById('screen-po-list').classList.remove('hidden');
+      }
+    }
+
+    // =========================================================
+    // ADD LABEL BATCH MANAGEMENT
+    // =========================================================
+
+    function filterBatchList(query) {
+      const term = query.toLowerCase().trim();
+      const entries = Object.entries(labelBatches).filter(([id, batch]) => {
+        const title = (batch.title || id).toLowerCase();
+        return title.includes(term);
+      });
+      renderBatchList(entries);
+    }
+
+    function renderBatchList(entries = Object.entries(labelBatches)) {
+      const container = document.getElementById('add-label-batch-list-container');
+      if (!container) return;
+
+      if (entries.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">No label batches found</div>`;
+        return;
+      }
+
+      container.innerHTML = entries.map(([id, batch]) => {
+        const title = batch.title || id;
+        const dateStr = batch.date || 'Aug.16.2026  2:03 p.m.';
+        return `
+          <div onclick="openBatchDetail('${id}')" class="p-4 flex flex-col justify-center cursor-pointer hover:bg-gray-50 active:bg-gray-100 active:scale-[0.99] transition-all border-b border-gray-100">
+            <div class="font-extrabold text-gray-900 text-base leading-snug">${title}</div>
+            <div class="text-xs text-gray-400 font-medium mt-1">${dateStr}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openBatchDetail(batchId) {
+      activeBatchId = batchId;
+      activeLineId = "";
+      saveWarehouseUIState();
+      const batch = labelBatches[batchId];
+      if (!batch) return;
+
+      document.getElementById('add-label-batch-title').innerText = batch.title || batchId;
+      currentSkuSearchQuery = "";
+      document.getElementById('add-label-sku-input').value = "";
+
+      document.getElementById('add-label-batch-list-view').classList.add('hidden');
+      document.getElementById('add-label-batch-detail-view').classList.remove('hidden');
+      document.getElementById('add-label-detail-view').classList.add('hidden');
+
+      updateAddLabelColorSwatch(document.getElementById('add-label-color-select').value);
+      renderAddLabelSummaryRows();
+    }
+
+    function closeBatchDetail() {
+      activeBatchId = "";
+      activeLineId = "";
+      saveWarehouseUIState();
+      document.getElementById('add-label-batch-detail-view').classList.add('hidden');
+      document.getElementById('add-label-detail-view').classList.add('hidden');
+      document.getElementById('add-label-batch-list-view').classList.remove('hidden');
+      renderBatchList();
+    }
+
+    function handleSkuInputKeyDown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        handleSearchSku();
+      }
+    }
+
+    function handleSkuInputChange(val) {
+      if (!val.trim()) {
+        currentSkuSearchQuery = "";
+        renderAddLabelSummaryRows();
+      }
+    }
+
+    function handleSearchSku() {
+      const inputEl = document.getElementById('add-label-sku-input');
+      currentSkuSearchQuery = (inputEl ? inputEl.value : '').trim().toUpperCase();
+      renderAddLabelSummaryRows();
+    }
+
+    function renderAddLabelSummaryRows() {
+      const container = document.getElementById('add-label-summary-view');
+      const batch = labelBatches[activeBatchId];
+      if (!batch) return;
+
+      const factoryTags = batch.tags || {};
+      const allItems = batch.items || [];
+
+      allItems.forEach((item, idx) => {
+        if (!item.id) item.id = 'line_' + idx + '_' + cleanSku(item.sku);
+      });
+
+      let itemsToRender = allItems;
+      if (currentSkuSearchQuery) {
+        const qClean = cleanSku(currentSkuSearchQuery);
+        itemsToRender = allItems.filter(item => {
+          const itemClean = cleanSku(item.sku);
+          return itemClean === qClean || itemClean.includes(qClean) || qClean.includes(itemClean);
+        });
+      }
+
+      let rowsHTML = "";
+
+      if (itemsToRender.length === 0) {
+        if (currentSkuSearchQuery) {
+          rowsHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">No existing lines for "${currentSkuSearchQuery}"</div>`;
+        } else {
+          rowsHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">No SKU lines in batch yet.</div>`;
+        }
+      } else {
+        rowsHTML = itemsToRender.map(item => {
+          const color = item.color || 'DW';
+          let itemSkuRaw = item.sku || '';
+          let fullSku = (color && !itemSkuRaw.toUpperCase().startsWith(color.toUpperCase() + '-')) ? `${color} - ${itemSkuRaw}` : itemSkuRaw;
+          const targetClean = cleanSku(itemSkuRaw);
+
+          let count = 0;
+          Object.values(factoryTags).forEach(val => {
+            if (!val) return;
+            if (typeof val === 'object' && val.lineId) {
+              if (val.lineId === item.id) count++;
+            } else {
+              const skuStr = typeof val === 'object' ? val.sku : val;
+              if (cleanSku(skuStr) === targetClean) {
+                const firstMatchingLine = allItems.find(i => cleanSku(i.sku) === targetClean);
+                if (firstMatchingLine && firstMatchingLine.id === item.id) count++;
+              }
+            }
+          });
+
+          const swatchClass = COLOR_SWATCHES[color.toUpperCase()] || 'bg-white border border-gray-300';
+
+          return `
+            <div class="py-3 px-3.5 flex justify-between items-center border-b border-gray-200/60 hover:bg-gray-50 cursor-pointer" onclick="openAddLabelSkuDetail('${item.id}')">
+              <div class="flex items-center gap-3">
+                <div class="w-4 h-4 rounded shrink-0 ${swatchClass}"></div>
+                <div class="font-bold text-sm text-slate-900">${fullSku}</div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="px-3 py-0.5 rounded-md border border-blue-500 text-blue-600 font-bold text-xs bg-blue-50/80 min-w-[34px] text-center">${count}</span>
+                <button onclick="event.stopPropagation(); deleteAddLabelLine('${item.id}')" class="text-gray-400 hover:text-red-500 p-1">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (currentSkuSearchQuery) {
+        rowsHTML += `
+          <div class="flex justify-center pt-5 pb-4 bg-[#F8F9FA]/40">
+            <button onclick="handleAddLabelNewLine()" class="w-[240px] py-2.5 bg-[#0066CC] hover:bg-blue-700 active:scale-95 text-white font-bold text-sm rounded-lg shadow-sm transition text-center">
+              Add a new line
+            </button>
+          </div>
+        `;
+      }
+
+      container.innerHTML = rowsHTML;
+    }
+
+    function handleAddLabelNewLine() {
+      if (!activeBatchId || !labelBatches[activeBatchId]) return;
+      const color = document.getElementById('add-label-color-select').value;
+      const sku = (document.getElementById('add-label-sku-input').value || currentSkuSearchQuery).trim();
+      if (!sku) return;
+
+      const batch = labelBatches[activeBatchId];
+      if (!Array.isArray(batch.items)) batch.items = [];
+
+      const newLine = {
+        id: 'line_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        color: color,
+        sku: sku,
+        price: 32,
+        qty: 1
+      };
+
+      batch.items.push(newLine);
+      renderAddLabelSummaryRows();
+      playSuccessBeep();
+
+      document.getElementById('add-label-sku-input').value = "";
+      currentSkuSearchQuery = "";
+      renderAddLabelSummaryRows();
+
+      lineQueue.push({ id: 'job_' + Date.now() + '_' + Math.random(), type: 'ADD', batchId: activeBatchId, line: newLine, tries: 0 });
+      persistLineQueue();
+      renderScanStatus();
+
+      runLineWorker();
+    }
+
+    function openAddLabelSkuDetail(lineId) {
+      activeLineId = lineId;
+      saveWarehouseUIState();
+      const batch = labelBatches[activeBatchId];
+      if (!batch) return;
+
+      const item = (batch.items || []).find(i => i.id === lineId);
+      if (!item) return;
+
+      activeAddLabelSku = `${item.color || 'DW'}-${item.sku || ''}`;
+
+      refreshSkuCard();
+      renderAddLabelSerialsList();
+
+      document.getElementById('add-label-batch-detail-view').classList.add('hidden');
+      document.getElementById('add-label-detail-view').classList.remove('hidden');
+    }
+
+    // =====================================================
+    //  SKU CHANGE SHEET
+    // =====================================================
+    const SKU_PATTERN = /^[A-Z0-9][A-Z0-9\-_.\/]{0,39}$/;
+    let skuDraft = null;
+
+    function getActiveLine() {
+      const batch = labelBatches[activeBatchId];
+      return batch ? (batch.items || []).find(i => i.id === activeLineId) : null;
+    }
+
+    function getLineTagKeys(batch, item) {
+      const full = `${item.color || 'DW'}-${item.sku || ''}`;
+      return Object.keys(batch.tags || {}).filter(t => {
+        const v = batch.tags[t];
+        if (!v) return false;
+        if (typeof v === 'object' && v.lineId) return v.lineId === item.id;
+        return cleanSku(typeof v === 'object' ? v.sku : v) === cleanSku(full);
+      });
+    }
+
+    function refreshSkuCard() {
+      const item = getActiveLine();
+      if (!item) return;
+      const color = item.color || 'DW';
+      const textEl = document.getElementById('add-label-detail-display-sku');
+      if (textEl) textEl.innerText = `${color} - ${item.sku || ''}`;
+      const sw = document.getElementById('add-label-detail-display-swatch');
+      if (sw) sw.className = `w-4 h-4 rounded shrink-0 ${COLOR_SWATCHES[color] || 'bg-white border border-gray-300'}`;
+      updateDetailDesc(item.sku || '');
+    }
+
+    function openEditSkuModal() {
+      const item = getActiveLine();
+      if (!item) return;
+      skuDraft = {
+        color: item.color || 'DW', sku: item.sku || '',
+        origColor: item.color || 'DW', origSku: item.sku || '',
+        stage: 0, saving: false, saveError: ''
+      };
+      document.getElementById('modal-sku-input').value = skuDraft.sku;
+      document.getElementById('edit-sku-modal').classList.remove('hidden');
+      renderSkuModal();
+      setTimeout(() => { const el = document.getElementById('modal-sku-input'); el.focus(); el.select(); }, 60);
+    }
+
+    function handleModalColorChange(color) {
+      if (!skuDraft) return;
+      skuDraft.color = color;
+      skuDraft.stage = 0; skuDraft.saveError = '';
+      renderSkuModal();
+    }
+
+    function handleModalSkuInput(raw) {
+      if (!skuDraft) return;
+      let v = (raw || '').toUpperCase().replace(/\s+/g, ' ').trim();
+      const m = v.match(/^(DW|SC|GS|BS|SMS|SJ|FLW|CBOX)[\s-]+(.+)$/);
+      if (m) { skuDraft.color = m[1]; v = m[2]; }
+      v = v.replace(/\s+/g, '');
+      skuDraft.sku = v;
+      skuDraft.stage = 0; skuDraft.saveError = '';
+      const el = document.getElementById('modal-sku-input');
+      if (el.value !== v) el.value = v;
+      renderSkuModal();
+    }
+
+    function getSkuDraftState() {
+      const item = getActiveLine();
+      const batch = labelBatches[activeBatchId];
+      const d = skuDraft;
+      const changed = d.color !== d.origColor || d.sku !== d.origSku;
+      let error = '';
+      const warnings = [];
+      if (!d.sku) error = 'Enter a SKU code.';
+      else if (!SKU_PATTERN.test(d.sku)) error = 'Use letters, numbers and - _ . / only.';
+      const serialCount = (item && batch) ? getLineTagKeys(batch, item).length : 0;
+      if (changed && !error) {
+        if (serialCount > 0) warnings.push(`${serialCount} serial number${serialCount > 1 ? 's' : ''} already scanned on this line will switch to ${d.color} - ${d.sku}.`);
+        const dup = (batch.items || []).some(i => i.id !== item.id && (i.color || 'DW') === d.color && cleanSku(i.sku) === cleanSku(d.sku));
+        if (dup) warnings.push(`Another line in this batch already uses ${d.color} - ${d.sku}.`);
+      }
+      return { changed, error, warnings, serialCount };
+    }
+
+    function renderSkuModal() {
+      const d = skuDraft; if (!d) return;
+      const st = getSkuDraftState();
+
+      document.getElementById('modal-orig-text').innerText = `${d.origColor} - ${d.origSku}`;
+      document.getElementById('modal-orig-swatch').className = `w-4 h-4 rounded shrink-0 ${COLOR_SWATCHES[d.origColor] || 'bg-white border border-gray-300'}`;
+      document.getElementById('modal-serial-pill').innerText = `${st.serialCount} serial${st.serialCount === 1 ? '' : 's'}`;
+
+      document.getElementById('modal-color-grid').innerHTML = Object.keys(COLOR_SWATCHES).map(c => {
+        const on = c === d.color;
+        return `<button type="button" onclick="handleModalColorChange('${c}')"
+          class="h-11 rounded-xl border-2 flex items-center justify-center gap-1.5 text-xs font-extrabold transition active:scale-95 ${on ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}">
+          <span class="w-3.5 h-3.5 rounded ${COLOR_SWATCHES[c]}"></span>${c}</button>`;
+      }).join('');
+
+      const diff = document.getElementById('modal-diff');
+      if (st.changed && !st.error) {
+        diff.classList.remove('hidden'); diff.classList.add('flex');
+        document.getElementById('modal-diff-old').innerText = `${d.origColor} - ${d.origSku}`;
+        document.getElementById('modal-diff-new').innerText = `${d.color} - ${d.sku}`;
+      } else { diff.classList.add('hidden'); diff.classList.remove('flex'); }
+
+      const msg = document.getElementById('modal-msg');
+      const text = d.saveError || st.error || (st.warnings.length ? st.warnings.join(' ') : '');
+      if (text) {
+        const isErr = !!(d.saveError || st.error);
+        msg.className = `rounded-2xl px-3.5 py-2.5 text-xs font-semibold leading-snug ${isErr ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-amber-50 text-amber-800 border border-amber-200'}`;
+        msg.innerText = (isErr ? '' : '⚠ ') + text;
+      } else { msg.className = 'hidden'; }
+
+      const btn = document.getElementById('modal-confirm-btn');
+      const needsSecondTap = st.warnings.length > 0;
+      btn.disabled = !!st.error || !st.changed || d.saving;
+      btn.className = btn.className.replace(/bg-\[#0066CC\]|bg-amber-500/g, '').trim() + (needsSecondTap && d.stage === 1 ? ' bg-amber-500' : ' bg-[#0066CC]');
+      btn.innerText = d.saving ? 'Saving…'
+        : (needsSecondTap && d.stage === 1) ? (st.serialCount > 0 ? `Yes, change ${st.serialCount} serial${st.serialCount > 1 ? 's' : ''}` : 'Yes, change SKU')
+          : 'Confirm';
+    }
+
+    function handleModalBackdrop(e) {
+      if (e.target.id !== 'edit-sku-modal' || !skuDraft) return;
+      if (getSkuDraftState().changed) {
+        const sheet = document.querySelector('.sku-sheet');
+        sheet.classList.remove('animate-shake'); void sheet.offsetWidth; sheet.classList.add('animate-shake');
+      } else closeEditSkuModal(false);
+    }
+
+    async function closeEditSkuModal(save) {
+      const d = skuDraft; if (!d || d.saving) return;
+      const hide = () => { document.getElementById('edit-sku-modal').classList.add('hidden'); skuDraft = null; };
+
+      if (!save) { hide(); return; }
+
+      const st = getSkuDraftState();
+      if (st.error) return;
+      if (!st.changed) { hide(); return; }
+      if (st.warnings.length && d.stage === 0) {
+        d.stage = 1; renderSkuModal(); return;
+      }
+
+      const item = getActiveLine();
+      const batch = labelBatches[activeBatchId];
+      const snapshot = JSON.stringify({ item: item, tags: batch.tags || {} });
+
+      const tagKeys = getLineTagKeys(batch, item);
+      item.color = d.color; item.sku = d.sku;
+      activeAddLabelSku = `${item.color}-${item.sku}`;
+      tagKeys.forEach(t => {
+        const v = batch.tags[t];
+        batch.tags[t] = { ...(typeof v === 'object' ? v : {}), sku: activeAddLabelSku, lineId: item.id };
+      });
+
+      d.saving = true; renderSkuModal();
+      const ok = await saveBatchData(activeBatchId);
+
+      if (!ok) {
+        const snap = JSON.parse(snapshot);
+        const liveItem = getActiveLine();
+        if (liveItem) Object.assign(liveItem, snap.item);
+        labelBatches[activeBatchId].tags = snap.tags;
+        activeAddLabelSku = `${snap.item.color || 'DW'}-${snap.item.sku || ''}`;
+        d.saving = false; d.stage = 0;
+        d.saveError = 'Could not save — check the connection. Nothing was changed.';
+        renderSkuModal();
+        return;
+      }
+      hide();
+      refreshSkuCard();
+      renderAddLabelSerialsList();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && skuDraft) closeEditSkuModal(false);
+    });
+
+    function closeAddLabelSkuDetail() {
+      activeLineId = "";
+      saveWarehouseUIState();
+      document.getElementById('add-label-detail-view').classList.add('hidden');
+      document.getElementById('add-label-batch-detail-view').classList.remove('hidden');
+      renderAddLabelSummaryRows();
+    }
+
+    function renderAddLabelSerialsList() {
+      const container = document.getElementById('add-label-serials-list');
+      const batch = labelBatches[activeBatchId];
+      const tags = (batch && batch.tags) ? batch.tags : {};
+      const targetClean = cleanSku(activeAddLabelSku);
+
+      const serials = Object.entries(tags).filter(([t, val]) => {
+        if (!val) return false;
+        if (typeof val === 'object' && val.lineId) {
+          return val.lineId === activeLineId;
+        }
+        const skuStr = typeof val === 'object' ? val.sku : val;
+        return cleanSku(skuStr) === targetClean;
+      });
+
+      if (serials.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-gray-400 italic">Scan serial numbers / RFID labels to bind</div>`;
+        return;
+      }
+
+      container.innerHTML = serials.slice().reverse().map(([tag]) => `
+        <div class="py-2.5 px-3 flex justify-between items-center text-xs font-mono text-gray-700 border-b">
+          <span>${tag}${isTagPending(tag) ? '<span class="ml-2 text-[10px] font-sans font-semibold text-amber-600">sending…</span>' : ''}</span>
+          <button onclick="unbindSingleSerial('${tag}')" class="text-gray-400 hover:text-red-500 font-bold p-1">✕</button>
+        </div>
+      `).join('');
+    }
+
+    async function unbindSingleSerial(tag) {
+      scanQueue = scanQueue.filter(q => q.tag !== tag); persistScanQueue();
+      try {
+        const r = await fetch('/api/add-label/unbind-tag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tag, batchId: activeBatchId })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+      } catch (e) {
+        playErrorBuzz();
+        flashScanMsg('No connection — serial not removed', true);
+        return;
+      }
+      const batch = labelBatches[activeBatchId];
+      if (batch && batch.tags) delete batch.tags[tag];
+      renderAddLabelSerialsList();
+    }
+
+    async function clearActiveSkuSerials() {
+      if (!activeAddLabelSku || !activeBatchId || !activeLineId) return;
+      scanQueue = scanQueue.filter(q => q.lineId !== activeLineId); persistScanQueue();
+      try {
+        const r = await fetch('/api/add-label/clear-tags', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sku: activeAddLabelSku, batchId: activeBatchId, lineId: activeLineId })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+      } catch (e) {
+        playErrorBuzz();
+        flashScanMsg('No connection — nothing was cleared', true);
+        return;
+      }
+      const batch = labelBatches[activeBatchId];
+      if (batch && batch.tags) {
+        Object.keys(batch.tags).forEach(tag => {
+          const val = batch.tags[tag];
+          if (val && (val.lineId === activeLineId || (!val.lineId && cleanSku(val.sku || val) === cleanSku(activeAddLabelSku)))) {
+            delete batch.tags[tag];
+          }
+        });
+      }
+      renderAddLabelSerialsList();
+    }
+
+    function deleteAddLabelLine(lineId) {
+      if (!activeBatchId || !labelBatches[activeBatchId]) return;
+      const batch = labelBatches[activeBatchId];
+
+      batch.items = (batch.items || []).filter(i => i.id !== lineId);
+      if (batch.tags) {
+        Object.keys(batch.tags).forEach(tag => {
+          const val = batch.tags[tag];
+          if (val && typeof val === 'object' && val.lineId === lineId) {
+            delete batch.tags[tag];
+          }
+        });
+      }
+      renderAddLabelSummaryRows();
+
+      scanQueue = scanQueue.filter(q => q.lineId !== lineId);
+      persistScanQueue();
+
+      const hadPendingAdd = lineQueue.some(q => q.type === 'ADD' && q.line && q.line.id === lineId);
+      lineQueue = lineQueue.filter(q => !(q.type === 'ADD' && q.line && q.line.id === lineId));
+
+      if (!hadPendingAdd) {
+        lineQueue.push({ id: 'job_' + Date.now() + '_' + Math.random(), type: 'DELETE', batchId: activeBatchId, lineId: lineId, tries: 0 });
+      }
+      persistLineQueue();
+      renderScanStatus();
+
+      runLineWorker();
+    }
+
+    async function saveBatchData(batchId) {
+      const batch = labelBatches[batchId];
+      if (!batch) return false;
+      savesInFlight++; saveEpoch++;
+      try {
+        return await saveBatchDataInner(batchId, batch);
+      } finally { savesInFlight--; saveEpoch++; }
+    }
+
+    async function saveBatchDataInner(batchId, batch) {
+      const payload = JSON.stringify({
+        batchId: batchId,
+        batch: batch,
+        items: batch.items || [],
+        labelBatches: labelBatches
+      });
+      const headers = { 'Content-Type': 'application/json' };
+
+      try {
+        const res = await fetch('/api/add-label/save-batch', {
+          method: 'POST',
+          headers: headers,
+          body: payload
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (data.labelBatches) {
+          parseAndMergeLabelBatches(data);
+        }
+        return true;
+      } catch (e) { return false; }
+    }
+
+    // =====================================================
+    //  STOCK CHECK (SEARCH FILTER, DETAIL DRILLDOWN, TWO-TAP CLEAR)
+    // =====================================================
+    let stockSearchTerm = '';
+    let stockDetailSku = null;
+    let stockClearArmed = '';
+    let stockClearTimer = null;
+    let ssChars = [], ssTimer = null, ssRenderTimer = null;
+
+    const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const normSku = (s) => (s || '').toUpperCase().replace(/[\s-]+/g, '');
+    const skuMatchesTerm = (sku, term) => { const t = normSku(term); return !t || normSku(sku).includes(t); };
+
+    function getStockCounts() {
+      const counts = {};
+      for (const [sku, count] of stockSkuCounts.entries()) {
+        counts[sku] = count;
+      }
+      return counts;
+    }
+
+    function getStockLock() {
+      if (stockDetailSku) return { label: stockDetailSku, test: s => normSku(s) === normSku(stockDetailSku) };
+      if (normSku(stockSearchTerm)) return { label: stockSearchTerm.trim().toUpperCase(), test: s => skuMatchesTerm(s, stockSearchTerm) };
+      return null;
+    }
+
+    function renderStockHint() {
+      const hint = document.getElementById('stock-filter-hint');
+      const clr = document.getElementById('stock-search-clear');
+      if (!hint) return;
+      const lock = stockDetailSku ? null : getStockLock();
+      if (lock) {
+        hint.classList.remove('hidden');
+        hint.innerText = `Scan filter ON — only serials of SKUs matching “${lock.label}” will be counted.`;
+      } else hint.classList.add('hidden');
+      if (clr) clr.classList.toggle('hidden', !stockSearchTerm);
+    }
+
+    function renderStockCheckRows() {
+      const listView = document.getElementById('stock-list-view');
+      const detailView = document.getElementById('stock-detail-view');
+      if (!listView || !detailView) return;
+
+      if (stockDetailSku) {
+        listView.classList.add('hidden');
+        detailView.classList.remove('hidden');
+        renderStockDetail();
+        renderStockClearButtons();
+        return;
+      }
+
+      detailView.classList.add('hidden');
+      listView.classList.remove('hidden');
+      renderStockHint();
+
+      const container = document.getElementById('stock-check-rows');
+      const allEntries = Array.from(stockSkuCounts.entries());
+
+      if (allEntries.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center text-xs text-gray-400 italic">Scan RFID tags around the warehouse to begin stock check</div>`;
+        renderStockClearButtons();
+        return;
+      }
+
+      // 1. In-place count updates without destroying DOM nodes
+      let needsFullRebuild = false;
+      for (const [sku, count] of allEntries) {
+        if (!skuMatchesTerm(sku, stockSearchTerm)) continue;
+        const badge = container.querySelector(`[data-sku-count="${CSS.escape(sku)}"]`);
+        if (badge) {
+          if (badge.textContent !== String(count)) {
+            badge.textContent = count;
+          }
+        } else {
+          needsFullRebuild = true;
+          break;
+        }
+      }
+
+      // 2. Full render only when a brand-new SKU is added or search changes
+      if (needsFullRebuild || container.children.length <= 1) {
+        const entries = allEntries
+          .filter(([sku]) => skuMatchesTerm(sku, stockSearchTerm))
+          .sort((a, b) => a[0].localeCompare(b[0]));
+
+        if (entries.length === 0) {
+          container.innerHTML = `<div class="p-8 text-center text-xs text-gray-400 italic">No scanned SKU matches “${escHtml(stockSearchTerm.trim())}”</div>`;
+        } else {
+          container.innerHTML = entries.map(([sku, count]) => `
+        <button type="button" data-sku="${escHtml(sku)}" onclick="openStockSku(this.dataset.sku)"
+          class="w-full text-left py-3 px-4 flex justify-between items-center border-b border-gray-100 bg-white active:bg-slate-100 transition-colors">
+          <div class="w-8/12 min-w-0">
+            <div class="font-extrabold text-gray-900 text-sm tracking-tight truncate">${escHtml(sku)}</div>
+            <div class="text-xs text-gray-400 truncate mt-0.5">Cabinet Component ${escHtml(cleanSku(sku))}</div>
+          </div>
+          <div class="w-4/12 flex items-center justify-end gap-1.5">
+            <span data-sku-count="${escHtml(sku)}" class="font-extrabold text-gray-900 text-lg">${count}</span>
+            <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" /></svg>
+          </div>
+        </button>`).join('');
+        }
+      }
+      renderStockClearButtons();
+    }
+
+    function renderStockDetail() {
+      const tags = Object.keys(stockCheckScanned).filter(t => stockCheckScanned[t] === stockDetailSku).reverse();
+      document.getElementById('stock-detail-title').innerText = stockDetailSku;
+      document.getElementById('stock-detail-sub').innerText = `${tags.length} serial number${tags.length === 1 ? '' : 's'}`;
+      document.getElementById('stock-detail-list').innerHTML = tags.length
+        ? tags.map(t => `<div class="px-4 py-3 text-[13px] text-slate-500 border-b border-slate-100 tracking-wide break-all">${escHtml(t)}</div>`).join('')
+        : `<div class="p-8 text-center text-xs text-gray-400 italic">No serials scanned for this SKU</div>`;
+    }
+
+    function openStockSku(sku) { stockDetailSku = sku; stockClearArmed = ''; saveWarehouseUIState(); renderStockCheckRows(); }
+    function closeStockSku() { stockDetailSku = null; stockClearArmed = ''; saveWarehouseUIState(); renderStockCheckRows(); }
+
+    function onStockSearchInput(val) {
+      stockSearchTerm = val || '';
+      clearTimeout(ssRenderTimer);
+      ssRenderTimer = setTimeout(renderStockCheckRows, 250);
+    }
+    function clearStockSearch() {
+      const el = document.getElementById('stock-search-input');
+      if (el) el.value = '';
+      stockSearchTerm = '';
+      renderStockCheckRows();
+    }
+
+    function stockSearchKeydown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!flushStockSearchBurst()) e.target.blur();
+        return;
+      }
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = performance.now();
+      const last = ssChars[ssChars.length - 1];
+      if (last && t - last.t > 120) ssChars = [];
+      ssChars.push({ ch: e.key, t });
+      clearTimeout(ssTimer);
+      ssTimer = setTimeout(flushStockSearchBurst, 200);
+    }
+
+    function flushStockSearchBurst() {
+      clearTimeout(ssTimer);
+      const chars = ssChars; ssChars = [];
+      if (chars.length < 8) return false;
+      const avg = (chars[chars.length - 1].t - chars[0].t) / (chars.length - 1);
+      if (avg > 50) return false;
+      const tag = chars.map(c => c.ch).join('').toUpperCase();
+      const input = document.getElementById('stock-search-input');
+      if (input && input.value.toUpperCase().endsWith(tag)) {
+        input.value = input.value.slice(0, input.value.length - tag.length);
+      }
+      clearTimeout(ssRenderTimer);
+      stockSearchTerm = input ? input.value : '';
+      renderStockCheckRows();
+      processStockCheckScan(tag);
+      return true;
+    }
+
+    function renderStockClearButtons() {
+      const total = Object.keys(stockCheckScanned).length;
+      const perSku = Object.values(stockCheckScanned).filter(s => s === stockDetailSku).length;
+      const set = (id, armed, n) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.className = 'w-full py-3 font-bold rounded-xl text-sm active:scale-95 transition-all shadow-sm ' +
+          (armed ? 'bg-red-600 text-white' : 'bg-[#FEE2E2] text-[#EF4444]');
+        b.innerText = armed ? `Tap again to clear ${n}` : 'Clear Count';
+      };
+      set('stock-clear-btn', stockClearArmed === 'all', total);
+      set('stock-detail-clear-btn', stockClearArmed === 'sku', perSku);
+    }
+
+    function requestClearStock(scope) {
+      const n = scope === 'sku'
+        ? (stockSkuSerials.get(stockDetailSku) || []).length
+        : stockCheckTags.size;
+      if (n === 0) return;
+
+      if (stockClearArmed !== scope) {
+        stockClearArmed = scope;
+        renderStockClearButtons();
+        clearTimeout(stockClearTimer);
+        stockClearTimer = setTimeout(() => { stockClearArmed = ''; renderStockClearButtons(); }, 3000);
+        return;
+      }
+
+      clearTimeout(stockClearTimer);
+      stockClearArmed = '';
+
+      if (scope === 'sku' && stockDetailSku) {
+        const tagsToRemove = stockSkuSerials.get(stockDetailSku) || [];
+        tagsToRemove.forEach(t => {
+          stockCheckTags.delete(t);
+          delete stockCheckScanned[t];
+        });
+        stockSkuCounts.delete(stockDetailSku);
+        stockSkuSerials.delete(stockDetailSku);
+        stockDetailSku = null;
+      } else {
+        stockCheckTags.clear();
+        stockSkuCounts.clear();
+        stockSkuSerials.clear();
+        stockCheckScanned = {};
+      }
+      renderStockCheckRows();
+    }
+
+    function clearStockCheck() { requestClearStock('all'); }
+
+    // =====================================================
+    //  HIGH-SPEED BATCH SCANNING PIPELINE
+    // =====================================================
+    let lastBeepTime = 0;
+    function throttleSuccessBeep() {
+      const now = performance.now();
+      if (now - lastBeepTime > 60) {
+        playSuccessBeep();
+        lastBeepTime = now;
+      }
+    }
+
+    let renderStockCheckScheduled = false;
+
+    function processStockCheckBatch(tags) {
+      if (!Array.isArray(tags) || tags.length === 0) return;
+
+      const lock = getStockLock();
+      let addedCount = 0;
+      let rejectedLock = null;
+
+      for (let i = 0; i < tags.length; i++) {
+        const cleanTag = tags[i].toUpperCase().trim();
+        if (!cleanTag || cleanTag.length < 4) continue;
+
+        // Fast O(1) deduplication check
+        if (stockCheckTags.has(cleanTag)) continue;
+
+        const { sku: matchedSku, known } = resolveTagSkuFast(cleanTag);
+
+        if (lock) {
+          if (!known) {
+            rejectedLock = 'Unknown serial — cannot verify it is ' + lock.label;
+            continue;
+          }
+          if (!lock.test(matchedSku)) {
+            rejectedLock = `${matchedSku} is not ${lock.label}`;
+            continue;
+          }
+        }
+
+        // Incremental in-place data updates
+        stockCheckTags.add(cleanTag);
+        stockCheckScanned[cleanTag] = matchedSku;
+
+        const currentCount = stockSkuCounts.get(matchedSku) || 0;
+        stockSkuCounts.set(matchedSku, currentCount + 1);
+
+        if (!stockSkuSerials.has(matchedSku)) {
+          stockSkuSerials.set(matchedSku, []);
+        }
+        stockSkuSerials.get(matchedSku).push(cleanTag);
+
+        addedCount++;
+      }
+
+      if (addedCount > 0) {
+        throttleSuccessBeep();
+        if (!renderStockCheckScheduled) {
+          renderStockCheckScheduled = true;
+          requestAnimationFrame(() => {
+            renderStockCheckRows();
+            renderStockCheckScheduled = false;
+          });
+        }
+      } else if (rejectedLock) {
+        playErrorBuzz();
+        flashScanMsg(rejectedLock, true);
+      }
+    }
+
+    async function processStockCheckScan(tag) {
+      processStockCheckBatch([tag]);
+    }
+
+    // =====================================================
+    //  LINE & SCAN WORKERS (POSTJOB WITH REJECTION RECOVERY)
+    // =====================================================
+    async function postJob(url, body) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: ctrl.signal
+        });
+        if (res.status >= 400 && res.status < 500) {
+          let d = null; try { d = await res.json(); } catch (e) { }
+          return { outcome: 'rejected', data: (d && d.message) ? d : { message: `Server answered ${res.status} — restart server.js?` } };
+        }
+        if (!res.ok) return { outcome: 'network', data: null };
+        const data = await res.json();
+        return { outcome: (data.ignored || data.success === false) ? 'rejected' : 'ok', data };
+      } catch (e) {
+        return { outcome: 'network', data: null };
+      } finally { clearTimeout(timer); }
+    }
+
+    async function runLineWorker() {
+      if (lineWorkerRunning) return;
+      lineWorkerRunning = true;
+      try {
+        while (lineQueue.length > 0) {
+          const job = lineQueue[0];
+          const url = (job.type === 'ADD') ? '/api/add-label/add-line' : '/api/add-label/delete-line';
+          const body = (job.type === 'ADD') ? { batchId: job.batchId, line: job.line } : { batchId: job.batchId, lineId: job.lineId };
+
+          savesInFlight++; saveEpoch++;
+          let r;
+          try { r = await postJob(url, body); }
+          finally { savesInFlight--; saveEpoch++; }
+
+          if (r.outcome === 'network') {
+            netOk = false; renderScanStatus();
+            job.tries = (job.tries || 0) + 1; persistLineQueue();
+            await sleep(Math.min(1000 * job.tries, 8000));
+            continue;
+          }
+
+          netOk = true;
+          lineQueue.shift(); persistLineQueue();
+          try {
+            if (r.outcome === 'ok') parseAndMergeLabelBatches(r.data);
+            else flashScanMsg(r.data && r.data.message ? r.data.message : 'Line change rejected', true);
+            renderAddLabelSummaryRows();
+          } catch (e) { console.error('line worker render', e); }
+          renderScanStatus();
+        }
+      } catch (e) {
+        console.error('line worker crashed', e);
+      } finally {
+        lineWorkerRunning = false;
+        renderScanStatus();
+      }
+    }
+
+    function renderScanStatus() {
+      const el = document.getElementById('scan-status');
+      if (!el || scanMsgTimer) return;
+      const totalPending = scanQueue.length + lineQueue.length;
+      if (totalPending === 0 && netOk) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      el.className = 'fixed top-14 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg pointer-events-none ' +
+        (netOk ? 'bg-blue-600 text-white' : 'bg-amber-500 text-white');
+      el.innerText = netOk ? `Saving ${totalPending} update${totalPending === 1 ? '' : 's'}…` : `Offline — ${totalPending} update${totalPending === 1 ? '' : 's'} saved, will retry`;
+    }
+
+    function flashScanMsg(text, isError) {
+      const el = document.getElementById('scan-status');
+      if (!el) return;
+      clearTimeout(scanMsgTimer);
+      el.className = 'fixed top-14 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg pointer-events-none ' +
+        (isError ? 'bg-red-600 text-white' : 'bg-slate-800 text-white');
+      el.innerText = text;
+      scanMsgTimer = setTimeout(() => { scanMsgTimer = null; renderScanStatus(); }, 2500);
+    }
+
+    function executeAddLabelScan(tag) {
+      if (skuDraft) return;
+
+      const detailHidden = document.getElementById('add-label-detail-view').classList.contains('hidden');
+      if (!activeAddLabelSku || !activeBatchId || !activeLineId || detailHidden) {
+        playErrorBuzz();
+        flashScanMsg('Open a SKU line first, then scan', true);
+        return;
+      }
+      const batch = labelBatches[activeBatchId];
+      if (!batch) return;
+      if (!batch.tags) batch.tags = {};
+      if (isTagPending(tag)) return;
+      if (batch.tags[tag] && batch.tags[tag].lineId === activeLineId) return;
+
+      scanQueue.push({ tag, sku: activeAddLabelSku, batchId: activeBatchId, lineId: activeLineId, tries: 0 });
+      persistScanQueue();
+      batch.tags[tag] = { sku: activeAddLabelSku, lineId: activeLineId };
+      playSuccessBeep();
+      renderAddLabelSerialsList();
+      renderScanStatus();
+      runScanWorker();
+    }
+
+    async function runScanWorker() {
+      if (scanWorkerRunning) return;
+      scanWorkerRunning = true;
+      try {
+        while (scanQueue.length > 0) {
+          const job = scanQueue[0];
+          savesInFlight++; saveEpoch++;
+          let r;
+          try {
+            r = await postJob('/api/add-label/bind-tag',
+              { sku: job.sku, tag: job.tag, batchId: job.batchId, lineId: job.lineId });
+          } finally { savesInFlight--; saveEpoch++; }
+
+          if (r.outcome === 'network') {
+            netOk = false; renderScanStatus();
+            job.tries = (job.tries || 0) + 1; persistScanQueue();
+            await sleep(Math.min(1000 * job.tries, 8000));
+            continue;
+          }
+
+          netOk = true;
+          scanQueue.shift(); persistScanQueue();
+          try {
+            if (r.outcome === 'ok') {
+              parseAndMergeLabelBatches(r.data);
+            } else {
+              const b = labelBatches[job.batchId];
+              if (b && b.tags && b.tags[job.tag] && b.tags[job.tag].lineId === job.lineId) delete b.tags[job.tag];
+              playErrorBuzz();
+              flashScanMsg(r.data && r.data.message ? r.data.message : 'Label rejected', true);
+            }
+            renderAddLabelSerialsList();
+          } catch (e) { console.error('scan worker render', e); }
+          renderScanStatus();
+        }
+      } catch (e) {
+        console.error('scan worker crashed', e);
+      } finally {
+        scanWorkerRunning = false;
+        renderScanStatus();
+      }
+    }
+
+    window.addEventListener('online', () => { netOk = true; runScanWorker(); runLineWorker(); });
+    window.addEventListener('offline', () => { netOk = false; renderScanStatus(); });
+    if (scanQueue.length) { renderScanStatus(); runScanWorker(); }
+    if (lineQueue.length) { renderScanStatus(); runLineWorker(); }
+    setInterval(() => {
+      if (scanQueue.length && !scanWorkerRunning) runScanWorker();
+      if (lineQueue.length && !lineWorkerRunning) runLineWorker();
+    }, 3000);
+
+    async function executeTagScan(tag) {
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      try {
+        const targetSku = (currentMode === 'sku') ? activeSkuKey : "";
+
+        const res = await fetch('/api/warehouse/receive-tag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ poNumber: realKey, sku: targetSku, tag })
+        });
+        const data = await res.json();
+
+        if (data.ignored || !data.success) {
+          playErrorBuzz();
+          triggerAnimation('card-green-box', 'animate-shake');
+          return;
+        }
+
+        if (data.isMismatch) {
+          playErrorBuzz();
+          triggerAnimation('card-green-box', 'animate-shake');
+        } else {
+          playSuccessBeep();
+          triggerAnimation('card-green-box', 'animate-pop');
+        }
+
+        if (data.po) posData[realKey] = data.po;
+
+        if (currentMode === 'po') {
+          renderPOSummaryRows();
+        } else {
+          renderTagsList(false);
+        }
+      } catch (e) {
+        playErrorBuzz();
+      }
+    }
+
+    async function syncMobileCounts() {
+      if (savesInFlight > 0 || scanQueue.length > 0 || lineQueue.length > 0) return;
+      const epoch = saveEpoch;
+      try {
+        const timestamp = Date.now();
+
+        const alRes = await fetch('/api/add-label?_t=' + timestamp, { cache: 'no-store' });
+        if (savesInFlight > 0 || epoch !== saveEpoch) return;
+        if (alRes.ok) {
+          const alData = await alRes.json();
+          parseAndMergeLabelBatches(alData);
+        }
+
+        const res = await fetch('/api/pos?_t=' + timestamp, { cache: 'no-store' });
+        if (savesInFlight > 0 || epoch !== saveEpoch || scanQueue.length > 0 || lineQueue.length > 0) return;
+        if (res.ok) {
+          const data = await res.json();
+          posData = data.pos || {};
+          parseAndMergeLabelBatches(data);
+        }
+
+        if (activeTopTab === 'addlabel') {
+          const searchInput = document.getElementById('search-batch-input');
+          const searchVal = searchInput ? searchInput.value.trim() : '';
+
+          if (!document.getElementById('add-label-batch-list-view').classList.contains('hidden')) {
+            if (searchVal) {
+              filterBatchList(searchVal);
+            } else {
+              renderBatchList();
+            }
+          } else if (!document.getElementById('add-label-batch-detail-view').classList.contains('hidden')) {
+            renderAddLabelSummaryRows();
+          } else if (!document.getElementById('add-label-detail-view').classList.contains('hidden')) {
+            renderAddLabelSerialsList();
+          }
+        } else if (activeTopTab === 'receiving') {
+          if (activePOKey && currentMode === 'po') {
+            renderPOSummaryRows();
+          } else if (activePOKey && currentMode === 'sku') {
+            renderTagsList(false);
+          }
+        }
+      } catch (e) { }
+    }
+
+    setInterval(syncMobileCounts, 1000);
+
+    function getListener() {
+      let el = document.getElementById('rfid-listener');
+      if (!el) {
+        el = document.createElement('input');
+        el.type = 'text';
+        el.id = 'rfid-listener';
+        el.inputMode = 'none';
+        el.autocomplete = 'off';
+        el.className = 'opacity-0 fixed top-0 left-0 w-1 h-1 pointer-events-none';
+        document.body.prepend(el);
+      }
+      return el;
+    }
+
+    function keepListenerFocused() {
+      const active = document.activeElement;
+      const el = getListener();
+      if (active !== el && active.tagName !== 'BUTTON' && active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA' && active.tagName !== 'SELECT') {
+        el.focus({ preventScroll: true });
+      }
+    }
+
+    setInterval(keepListenerFocused, 250);
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('button') && !e.target.closest('input') && !e.target.closest('select')) {
+        keepListenerFocused();
+      }
+    });
+
+    const domBadgeCache = new Map();
+    let lastScanTimestamp = 0;
+    let rawStreamBuffer = [];
+    let streamTickInterval = null;
+    const STREAM_TICK_MS = 30;
+
+    function startStreamIngestor() {
+      if (streamTickInterval) return;
+      streamTickInterval = setInterval(drainStreamBuffer, STREAM_TICK_MS);
+    }
+
+    function queueRawScanData(data) {
+      if (!data) return;
+      rawStreamBuffer.push(data);
+      lastScanTimestamp = performance.now();
+      pulseRfidIndicator(1);
+    }
+
+    function drainStreamBuffer() {
+      if (rawStreamBuffer.length === 0) return;
+
+      const chunks = rawStreamBuffer;
+      rawStreamBuffer = [];
+      const candidateTags = [];
+
+      for (let i = 0; i < chunks.length; i++) {
+        const tokens = chunks[i].split(/[\r\n\t,; ]+/);
+        for (let j = 0; j < tokens.length; j++) {
+          const clean = tokens[j].trim().toUpperCase();
+          if (!clean) continue;
+
+          // Split joined 24-character hex RFID streams
+          if (clean.length > 24 && clean.length % 24 === 0 && /^[0-9A-F]+$/.test(clean)) {
+            for (let k = 0; k < clean.length; k += 24) {
+              candidateTags.push(clean.substring(k, k + 24));
+            }
+            // Accept any barcode or tag that is at least 3 characters long
+          } else if (clean.length >= 3) {
+            candidateTags.push(clean);
+          }
+        }
+      }
+
+      if (candidateTags.length === 0) return;
+      const uniqueBurst = [...new Set(candidateTags)];
+
+      if (activeTopTab === 'stockcheck') {
+        processStockCheckBatchFast(uniqueBurst);
+      } else if (activeTopTab === 'receiving' && activePOKey) {
+        executeBatchTagScan(uniqueBurst);
+      } else if (activeTopTab === 'addlabel') {
+        executeBatchAddLabelScan(uniqueBurst);
+      }
+    }
+
+    function processStockCheckBatchFast(tags) {
+      const lock = getStockLock();
+      let newlyCounted = 0;
+      let rejectedLockMsg = null;
+      const changedSkus = new Set();
+
+      for (let i = 0; i < tags.length; i++) {
+        const tag = tags[i];
+        if (stockCheckTags.has(tag)) continue;
+
+        const { sku: matchedSku, known } = resolveTagSkuFast(tag);
+
+        if (lock) {
+          if (!known || !lock.test(matchedSku)) {
+            rejectedLockMsg = `${matchedSku} does not match filter ${lock.label}`;
+            continue;
+          }
+        }
+
+        stockCheckTags.add(tag);
+        stockCheckScanned[tag] = matchedSku;
+
+        const nextCount = (stockSkuCounts.get(matchedSku) || 0) + 1;
+        stockSkuCounts.set(matchedSku, nextCount);
+
+        if (!stockSkuSerials.has(matchedSku)) {
+          stockSkuSerials.set(matchedSku, []);
+        }
+        stockSkuSerials.get(matchedSku).push(tag);
+
+        changedSkus.add(matchedSku);
+        newlyCounted++;
+      }
+
+      if (newlyCounted > 0) {
+        saveWarehouseCache();
+        throttleSuccessBeep();
+        updateStockDomInPlace(changedSkus);
+      } else if (rejectedLockMsg) {
+        playErrorBuzz();
+        flashScanMsg(rejectedLockMsg, true);
+      }
+    }
+
+    function updateStockDomInPlace(changedSkus) {
+      if (stockDetailSku) {
+        renderStockDetail();
+        renderStockClearButtons();
+        return;
+      }
+
+      const container = document.getElementById('stock-check-rows');
+      if (!container) return;
+
+      let needsStructuralRebuild = false;
+
+      changedSkus.forEach(sku => {
+        if (!skuMatchesTerm(sku, stockSearchTerm)) return;
+        const badge = domBadgeCache.get(sku);
+        if (badge && badge.isConnected) {
+          badge.textContent = stockSkuCounts.get(sku) || 0;
+        } else {
+          needsStructuralRebuild = true;
+        }
+      });
+
+      if (needsStructuralRebuild || container.children.length <= 1) {
+        renderStockCheckRows();
+        domBadgeCache.clear();
+        container.querySelectorAll('[data-sku-count]').forEach(el => {
+          const s = el.getAttribute('data-sku-count');
+          if (s) domBadgeCache.set(s, el);
+        });
+      }
+
+      renderStockClearButtons();
+    }
+
+    function executeBatchAddLabelScan(tags) {
+      if (!activeAddLabelSku || !activeBatchId || !activeLineId) {
+        playErrorBuzz();
+        flashScanMsg('Select a SKU line before scanning', true);
+        return;
+      }
+      const batch = labelBatches[activeBatchId];
+      if (!batch) return;
+      if (!batch.tags) batch.tags = {};
+
+      let added = false;
+      tags.forEach(tag => {
+        if (!batch.tags[tag] && !isTagPending(tag)) {
+          batch.tags[tag] = { sku: activeAddLabelSku, lineId: activeLineId };
+          scanQueue.push({ tag, sku: activeAddLabelSku, batchId: activeBatchId, lineId: activeLineId, tries: 0 });
+          added = true;
+        }
+      });
+
+      if (added) {
+        persistScanQueue();
+        playSuccessBeep();
+        renderAddLabelSerialsList();
+        renderScanStatus();
+        runScanWorker();
+      }
+    }
+
+    function executeBatchTagScan(tags) {
+      const realKey = resolvePOKey(activePOKey) || activePOKey;
+      const po = posData[realKey];
+      if (!po) return;
+      if (!po.receivedTags) po.receivedTags = {};
+
+      const targetSku = (currentMode === 'sku') ? activeSkuKey : "";
+      const freshTags = [];
+
+      tags.forEach(t => {
+        const clean = t.trim().toUpperCase();
+        if (clean && !po.receivedTags[clean]) {
+          po.receivedTags[clean] = { sku: targetSku || 'PENDING', isMismatch: false };
+          freshTags.push(clean);
+        }
+      });
+
+      if (freshTags.length === 0) return;
+
+      saveWarehouseCache();
+      throttleSuccessBeep();
+      if (currentMode === 'po') renderPOSummaryRows();
+      else renderTagsList(false);
+
+      receiveQueue.push({ poNumber: realKey, sku: targetSku, tags: freshTags });
+      persistReceiveQueue();
+      runReceiveWorker();
+    }
+
+    async function runReceiveWorker() {
+      if (receiveWorkerRunning) return;
+      receiveWorkerRunning = true;
+      try {
+        while (receiveQueue.length > 0) {
+          const job = receiveQueue[0];
+          savesInFlight++; saveEpoch++;
+          try {
+            const res = await fetch('/api/warehouse/receive-tags-batch', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(job)
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            receiveQueue.shift();
+            persistReceiveQueue();
+            if (data.success && data.po) {
+              posData[job.poNumber] = data.po;
+              saveWarehouseCache();
+              if (activePOKey === job.poNumber) {
+                if (currentMode === 'po') renderPOSummaryRows();
+                else renderTagsList(false);
+              }
+            }
+          } catch (e) {
+            await sleep(1500);
+          } finally {
+            savesInFlight--; saveEpoch++;
+          }
+        }
+      } finally {
+        receiveWorkerRunning = false;
+      }
+    }
+
+    window.addEventListener('online', runReceiveWorker);
+    setInterval(() => {
+      if (receiveQueue.length > 0 && !receiveWorkerRunning) runReceiveWorker();
+    }, 2500);
+
+    let rfidActiveTimer = null;
+    let rfidWindowCount = 0;
+    let lastRateTime = performance.now();
+
+    function pulseRfidIndicator(tagCount = 1) {
+      const hud = document.getElementById('rfid-active-hud');
+      const dot = document.getElementById('rfid-ping-dot');
+      const text = document.getElementById('rfid-status-text');
+      if (!hud || !dot || !text) return;
+
+      rfidWindowCount += tagCount;
+      const now = performance.now();
+      const elapsed = (now - lastRateTime) / 1000;
+      const rate = Math.round(rfidWindowCount / (elapsed || 0.1));
+
+      hud.className = "fixed top-2.5 right-3 z-50 flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold border shadow-md transition-all duration-150 bg-emerald-50 text-emerald-700 border-emerald-300 ring-2 ring-emerald-400/30";
+      dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping";
+      text.innerText = `SCANNING • ${rate} t/s`;
+
+      clearTimeout(rfidActiveTimer);
+      rfidActiveTimer = setTimeout(() => {
+        hud.className = "fixed top-2.5 right-3 z-50 flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border shadow-sm transition-all duration-150 bg-slate-100 text-slate-400 border-slate-200 pointer-events-none";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-slate-400";
+        text.innerText = "RFID IDLE";
+        rfidWindowCount = 0;
+        lastRateTime = performance.now();
+      }, 350);
+    }
+
+    // Hardware Keyboard / Infrared Listener
+    let activeKeyCharBuffer = "";
+    let keySettleTimer = null;
+
+    document.addEventListener('keydown', (e) => {
+      // Don't intercept when user is typing in search or line creation boxes
+      if (e.target.tagName === 'INPUT' && e.target.id !== 'rfid-listener') return;
+      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(keySettleTimer);
+        const el = getListener();
+        const text = (activeKeyCharBuffer.trim() || el.value.trim());
+        if (text) {
+          queueRawScanData(text);
+          activeKeyCharBuffer = "";
+          el.value = "";
+        }
+      } else if (e.key.length === 1) {
+        activeKeyCharBuffer += e.key;
+        clearTimeout(keySettleTimer);
+        // Barcode scanners without Enter delimiter flush automatically after 35ms of silence
+        keySettleTimer = setTimeout(() => {
+          if (activeKeyCharBuffer.trim()) {
+            queueRawScanData(activeKeyCharBuffer.trim());
+            activeKeyCharBuffer = "";
+          }
+        }, 35);
+      }
+    });
+
+    // Hardware Input Event Listener (Handles Android Wedge commitText)
+    let inputSettleTimer = null;
+    const elListener = getListener();
+    elListener.addEventListener('input', () => {
+      const val = elListener.value;
+      if (!val) return;
+
+      // If text has linebreaks/delimiters, flush immediately
+      if (/[\r\n\t,; ]/.test(val)) {
+        clearTimeout(inputSettleTimer);
+        queueRawScanData(val);
+        elListener.value = "";
+        return;
+      }
+
+      // Settle timer for barcodes sent without an Enter key
+      clearTimeout(inputSettleTimer);
+      inputSettleTimer = setTimeout(() => {
+        if (elListener.value) {
+          queueRawScanData(elListener.value);
+          elListener.value = "";
+        }
+      }, 35);
+    });
+
+    // Global Paste Listener (Handles Clipboard Wedge Mode on both RFID and Barcode)
+    window.addEventListener('paste', (e) => {
+      if (e.target.tagName === 'INPUT' && e.target.id !== 'rfid-listener') return;
+      if (e.target.tagName === 'TEXTAREA') return;
+      e.preventDefault();
+      const pasted = (e.clipboardData || window.clipboardData).getData('text');
+      if (pasted) queueRawScanData(pasted);
+    });
+
+    // Pause periodic polling while scans are coming in
+    const originalSync = syncMobileCounts;
+    syncMobileCounts = async function () {
+      if (performance.now() - lastScanTimestamp < 3500) {
+        return;
+      }
+      await originalSync();
+    };
+
+    async function initWarehouseApp() {
+      loadWarehouseLocal();
+      rebuildTagLookupIndex();
+      getListener();
+      keepListenerFocused();
+      startStreamIngestor();
+
+      if (receiveQueue.length > 0) runReceiveWorker();
+
+      await Promise.all([fetchAddLabel(), fetchPOs()]);
+      saveWarehouseCache();
+
+      const savedTab = activeTopTab;
+      const savedRcvScreen = receivingScreen;
+      const savedPO = activePOKey;
+      const savedMode = currentMode;
+      const savedSku = activeSkuKey;
+      const savedQty = activeSkuQty;
+      const savedBatch = activeBatchId;
+      const savedLine = activeLineId;
+
+      switchTopTab(savedTab);
+
+      if (savedTab === 'addlabel' && savedBatch && labelBatches[savedBatch]) {
+        openBatchDetail(savedBatch);
+        if (savedLine && (labelBatches[savedBatch].items || []).some(i => i.id === savedLine)) {
+          openAddLabelSkuDetail(savedLine);
+        }
+      } else if (savedTab === 'stockcheck') {
+        const searchEl = document.getElementById('stock-search-input');
+        if (searchEl && stockSearchTerm) searchEl.value = stockSearchTerm;
+        renderStockCheckRows();
+      } else if (savedTab === 'receiving' && savedRcvScreen === 'workspace' && savedPO && resolvePOKey(savedPO)) {
+        await openPODetail(savedPO);
+        if (savedMode === 'sku' && savedSku) {
+          openSkuBinding(savedSku, savedQty);
+        }
+      }
+    }
+
+    initWarehouseApp();
+  </script>
+</body>
+
+</html>
